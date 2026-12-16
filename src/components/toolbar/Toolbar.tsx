@@ -53,7 +53,7 @@ export function Toolbar({ left, right, planOnly, pages }: Props) {
         <button type="button" className="icon-button" aria-label="다시 실행" disabled={!history.future.length} onClick={() => void redoLast()}><RedoIcon /></button>
       </div>
       <div className="tool-options">
-        {locked && <span className="current-color"><LockIcon />지우개 잠금</span>}
+        {locked && <span className="current-color"><LockIcon />잠금 중</span>}
         {state.tool === 'pen' && (['thin', 'thick'] as const).map((width) => (
           <button
             key={width} type="button" className="icon-button" aria-label={width === 'thin' ? '가늘게' : '굵게'}

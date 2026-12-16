@@ -1,4 +1,4 @@
-import { useState, type FocusEvent } from 'react';
+import { useEffect, useState, type FocusEvent } from 'react';
 import { newId } from '../../db/id';
 import { repo } from '../../db/repo';
 import type { MonthKey } from '../../domain/types';
@@ -9,6 +9,7 @@ import { AutoField } from '../common/AutoField';
 export function MonthGoals({ month }: { month: MonthKey }) {
   const goals = useGoals(month);
   const [draft, setDraft] = useState(newId);
+  useEffect(() => void repo.pruneGoals(month), [month]);
   // 적던 빈 줄이 저장되면 같은 입력칸을 유지한 채 아래에 새 빈 줄을 만든다.
   if (goals?.some((g) => g.id === draft)) setDraft(newId());
   const rows = [...(goals ?? []).map((g) => ({ id: g.id, text: g.text })), { id: draft, text: '' }];

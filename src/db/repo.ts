@@ -218,6 +218,9 @@ export function createRepo(db: PlannerDB) {
         }),
       );
     },
+    /** 글을 지운 채 화면을 떠나 남은 빈 목표를 정리한다. */
+    pruneGoals: (month: MonthKey) =>
+      enqueue(() => db.monthlyGoals.where('month').equals(month).filter((g) => !g.text.trim()).delete()),
     deleteGoal: (id: string) => enqueue(() => db.monthlyGoals.delete(id)),
 
     // ── 명언 ──

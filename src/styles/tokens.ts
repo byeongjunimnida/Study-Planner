@@ -84,7 +84,7 @@ export function applyTokens(root: HTMLElement = document.documentElement) {
   };
   set('color', color);
   set('tool', toolColor);
-  set('level', { ...level });
+  set('level', Object.fromEntries(level.entries()));
   set('font', font);
   set('paper-font', paperFont, 'px');
   set('ui', ui, 'px');
