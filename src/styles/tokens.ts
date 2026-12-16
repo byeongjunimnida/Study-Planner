@@ -9,6 +9,8 @@ export const color = {
   /** 연두색 헤더 띠 */
   band: '#E3EBD2',
   bandText: '#4F6039',
+  /** 오늘 장의 날짜 칸 바탕 */
+  today: '#F3F7EA',
   /** 입력 칸 */
   field: '#F8F5ED',
   line: '#D8D2C3',

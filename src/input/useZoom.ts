@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 import { FIT, gripOf, moveView, settleView, type Grip, type ZoomView } from '../domain/zoom';
 import { cancelTouches } from './palm';
+import { paperMoved } from './paperMove';
 
 const PAN_SLOP_PX = 10;
 /** 종이 확대에 쓰지 않는 곳 */
@@ -22,6 +23,7 @@ export function useZoom(area: RefObject<HTMLElement | null>, layer: RefObject<HT
     const show = (next: ZoomView) => {
       now = next;
       layer.current!.style.transform = next.scale === 1 ? '' : `translate(${next.x}px, ${next.y}px) scale(${next.scale})`;
+      paperMoved();
     };
     show(FIT);
     setScale(1);

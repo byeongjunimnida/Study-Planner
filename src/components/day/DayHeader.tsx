@@ -15,7 +15,7 @@ export function DayHeader({ day }: { day: Day }) {
 
   return (
     <header className="day-header">
-      <div className="cell-box">
+      <div className={`cell-box ${isToday ? 'is-today' : ''}`}>
         <span className="caption">DATE</span>
         <span className="date-text">{formatDay(day.date)}</span>
         <strong className="weekday" aria-label={`${weekdayLabel(day.date)}요일`}>{weekdayLabel(day.date)}</strong>

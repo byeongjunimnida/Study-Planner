@@ -1,7 +1,9 @@
 import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { repo } from '../../db/repo';
 import { strokeHit } from '../../domain/ink';
+import { inkWindow, needsRedraw } from '../../domain/inkWindow';
 import type { PenWidth, Stroke } from '../../domain/types';
+import { onPaperMove } from '../../input/paperMove';
 import { useStrokes } from '../../state/data';
 import { record } from '../../state/history';
 import { LocksContext } from '../../state/locks';
@@ -12,8 +14,6 @@ import { InkEraserContext, type InkEraser } from './inkEraser';
 const ERASER_RADIUS = 12;
 /** 저장 결과가 화면 데이터로 돌아올 때까지 임시 그림을 남겨 두는 시간 */
 const SETTLE_MS = 150;
-/** 종이를 키워도 그림판이 메모리를 너무 쓰지 않게 하는 선명도 한도 */
-const MAX_RATIO = 3;
 
 interface Draft {
   points: number[];
@@ -51,9 +51,23 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
 
   useLayoutEffect(() => {
     const el = canvas.current!;
-    const ratio = Math.min(MAX_RATIO, scale * (window.devicePixelRatio || 1));
-    el.width = Math.round(width * ratio);
-    el.height = Math.round(height * ratio);
+    /** 지금 화면에 보이는 종이 부분과, 화면만큼 선명하려면 필요한 배율 */
+    const look = () => {
+      const r = root.current!.getBoundingClientRect();
+      const k = r.width / width || scale;
+      const x = Math.max(0, -r.left) / k;
+      const y = Math.max(0, -r.top) / k;
+      const visible = { x, y, width: Math.min(width, (window.innerWidth - r.left) / k) - x, height: Math.min(height, (window.innerHeight - r.top) / k) - y };
+      return { visible, sharp: k * (window.devicePixelRatio || 1) };
+    };
+    const place = ({ visible, sharp }: ReturnType<typeof look>) => {
+      const w = inkWindow({ width, height }, visible, sharp);
+      el.width = Math.round(w.width * w.ratio);
+      el.height = Math.round(w.height * w.ratio);
+      Object.assign(el.style, { left: `${w.x}px`, top: `${w.y}px`, width: `${w.width}px`, height: `${w.height}px` });
+      return w;
+    };
+    let shown = place(look());
     redraw.current = () => {
       // 쓴 것이 없으면 종이만 한 투명 그림판을 화면에 겹치지 않는다.
       const empty = !strokesRef.current.length && !drafts.current.length;
@@ -62,11 +76,17 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
       const ctx = el.getContext('2d')!;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, el.width, el.height);
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.setTransform(shown.ratio, 0, 0, shown.ratio, -shown.x * shown.ratio, -shown.y * shown.ratio);
       for (const s of strokesRef.current) if (!hidden.current.has(s.id)) drawStroke(ctx, s);
       for (const d of drafts.current) drawStroke(ctx, d);
     };
     redraw.current();
+    return onPaperMove(() => {
+      const now = look();
+      if (!needsRedraw(shown, now.visible, now.sharp)) return;
+      shown = place(now);
+      redraw.current();
+    });
   }, [width, height, scale]);
 
   useLayoutEffect(() => {
@@ -207,7 +227,7 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
   return (
     <div ref={root} className={`ink-surface ${inkMode ? 'ink-mode' : ''}`} style={{ width, height }}>
       <InkEraserContext value={eraser}>{children}</InkEraserContext>
-      <canvas ref={canvas} className="ink-canvas" style={{ width, height }} />
+      <canvas ref={canvas} className="ink-canvas" />
     </div>
   );
 }

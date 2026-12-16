@@ -40,6 +40,7 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .dot.empty { border: 2px dashed var(--color-line); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--ui-gap); }
 .chip { border-radius: 999px; }
+.plan-choices { display: grid; grid-template-columns: repeat(3, 1fr); }
 .hint { color: var(--color-text-muted); }
 
 /* ── 화면 틀 ── */
@@ -120,8 +121,11 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .day-header { display: grid; grid-template-columns: 300px 1fr; gap: 12px; height: 72px; flex: none; }
 .cell-box { display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid var(--color-line); border-top: 8px solid var(--color-band); border-radius: 6px; min-width: 0; }
 .date-text { font-size: var(--paper-font-md); font-weight: 600; white-space: nowrap; }
-.weekday { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); font-size: var(--paper-font-md); }
-.today-badge { margin-left: auto; padding: 1px 8px; border-radius: 99px; background: var(--color-band); color: var(--color-band-text); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.weekday { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--color-band); color: var(--color-band-text); font-size: var(--paper-font-md); }
+/* 오늘 장만 날짜 칸을 진한 띠와 연한 바탕으로 */
+.is-today { border-color: var(--color-accent); background: var(--color-today); }
+.is-today .weekday { background: var(--color-accent); color: var(--color-on-accent); }
+.today-badge { margin-left: auto; padding: 1px 8px; border-radius: 99px; background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; font-size: 14px; white-space: nowrap; }
 .goal .num { width: 56px; text-align: center; font-size: var(--paper-font-md); padding: 4px; }
 .goal .goal-text { flex: 1; min-width: 0; }
 
@@ -279,7 +283,7 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .calendar-day { display: flex; flex-direction: column; justify-content: space-between; padding: 8px 9px; border-radius: 12px; color: inherit; text-decoration: none; touch-action: manipulation; }
 .calendar-day:active { filter: brightness(0.95); }
 .calendar-day.today { outline: 2.5px solid var(--color-accent); outline-offset: -1px; }
-.calendar-day.today .day-number { color: var(--color-accent); font-weight: 700; }
+.calendar-day.today .day-number { align-self: flex-start; min-width: 28px; margin: -3px 0 0 -4px; padding: 2px 6px; border-radius: 99px; background: var(--color-accent); color: var(--color-on-accent); font-weight: 700; text-align: center; }
 .calendar-day small { font-size: 12px; line-height: 1.25; word-break: keep-all; }
 .goal-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .goal-list li { display: flex; align-items: center; gap: 8px; }
