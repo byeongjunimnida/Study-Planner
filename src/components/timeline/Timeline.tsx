@@ -6,12 +6,13 @@ import { DEFAULT_DISTRACTION } from '../../db/seed';
 import { db } from '../../db/schema';
 import { cellAt, layoutRange, pointToTime, rowOrigin, snapRange, type GridLayout, type GridPoint } from '../../domain/cells';
 import { splitIntoRows } from '../../domain/label';
-import { cellRuns, eraseCells, runAt } from '../../domain/paint';
+import { cellRuns, chunkAt, eraseCells, runAt } from '../../domain/paint';
 import { blockAt, rangeForTask, resizeRange, type BlockEdge } from '../../domain/plan';
 import type { CellLayer, CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
 import { onPenStart } from '../../input/palm';
 import { useCategories, useCategoryMap } from '../../state/data';
 import { record } from '../../state/history';
+import { LocksContext } from '../../state/locks';
 import { registerDropTarget, useTaskDrag } from '../../state/taskDrag';
 import { useTools } from '../../state/tools';
 import { CategoryChips } from '../common/CategoryChips';
@@ -72,6 +73,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const categories = useCategories();
   const categoryMap = useCategoryMap();
   const inkEraser = useContext(InkEraserContext);
+  const locks = useContext(LocksContext);
   const size = layoutSize(layout);
   const limit = useMemo(() => layoutRange(layout), [layout]);
   const date = target === 'template' ? null : target.date;
@@ -166,9 +168,14 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       if (!inside) continue;
       const cell = cellAt(pointToTime(layout, x, y));
       const block = blockAt(blocks, cell);
-      into.kind ??= cells[cell]?.red ? 'red' : cells[cell]?.cat ? 'cat' : block ? 'plan' : null;
+      // 잠긴 종류는 없는 것처럼 지나치고 그 아래 것을 본다.
+      into.kind ??= cells[cell]?.red && !locks.red ? 'red'
+        : cells[cell]?.cat && !locks.highlight ? 'cat'
+        : block && !locks.plan ? 'plan' : null;
       if (into.kind === 'plan' && block) into.blocks.add(block.id);
-      else if (into.kind) into.cells.add(cell);
+      else if ((into.kind === 'red' || into.kind === 'cat') && !into.cells.has(cell)) {
+        for (const c of chunkAt(cells, cell, into.kind)) into.cells.add(c);
+      }
     }
     setErasing({ kind: into.kind, cells: new Set(into.cells), blocks: new Set(into.blocks) });
   };

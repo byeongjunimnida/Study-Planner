@@ -3,6 +3,7 @@ import { addDays } from '../../domain/date';
 import { hasExtendedRecord } from '../../domain/stats';
 import type { Day } from '../../domain/types';
 import { useCells, usePlanBlocks } from '../../state/data';
+import { LocksContext, usePageLocks } from '../../state/locks';
 import { paper } from '../../styles/tokens';
 import { AutoField } from '../common/AutoField';
 import { NextIcon, PrevIcon } from '../common/Icons';
@@ -16,12 +17,14 @@ import { TaskList } from './TaskList';
 interface Props {
   day: Day;
   scale: number;
-  onOpenExtended: (date: string) => void;
+  /** date의 00~06시를 연다. page는 어느 장에서 열었는지(잠금 상태를 따른다). */
+  onOpenExtended: (date: string, page: string) => void;
 }
 
 /** 하루 페이지 한 장 */
 export function DaySheet({ day, scale, onOpenExtended }: Props) {
   const { date } = day;
+  const locks = usePageLocks(date);
   const next = addDays(date, 1);
   const blocks = usePlanBlocks(date);
   const cells = useCells(date);
@@ -29,6 +32,7 @@ export function DaySheet({ day, scale, onOpenExtended }: Props) {
   const after = hasExtendedRecord(useCells(next));
 
   return (
+    <LocksContext value={locks}>
     <InkSurface surface={`day:${date}`} width={paper.width} height={paper.height} scale={scale}>
       <div className="day-sheet">
         <DayHeader day={day} />
@@ -47,11 +51,11 @@ export function DaySheet({ day, scale, onOpenExtended }: Props) {
         </div>
         <section className="day-timeline">
           <div className="section-head timeline-head">
-            <button type="button" aria-label="그날 0시부터 6시" onClick={() => onOpenExtended(date)}>
+            <button type="button" aria-label="그날 0시부터 6시" onClick={() => onOpenExtended(date, date)}>
               <PrevIcon />{before && <i className="record-dot" />}
             </button>
             <span>Time Line</span>
-            <button type="button" aria-label="다음날 0시부터 6시" onClick={() => onOpenExtended(next)}>
+            <button type="button" aria-label="다음날 0시부터 6시" onClick={() => onOpenExtended(next, date)}>
               {after && <i className="record-dot" />}<NextIcon />
             </button>
           </div>
@@ -59,5 +63,6 @@ export function DaySheet({ day, scale, onOpenExtended }: Props) {
         </section>
       </div>
     </InkSurface>
+    </LocksContext>
   );
 }

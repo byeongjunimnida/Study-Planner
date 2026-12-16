@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { formatDate } from '../../domain/date';
 import type { DateKey } from '../../domain/types';
 import { useCategories, useCells, usePlanBlocks } from '../../state/data';
+import { LocksContext, usePageLocks } from '../../state/locks';
 import { equip, useTools } from '../../state/tools';
 import { CategoryChips } from '../common/CategoryChips';
 import { CloseIcon } from '../common/Icons';
@@ -17,7 +18,8 @@ const WIDTH = grid.width + PAD * 2;
 const HEIGHT = grid.height + HEAD + PAD * 2;
 
 /** 00:00~06:00 확장 시간대 창. 그 날짜의 데이터를 그대로 읽고 쓴다. */
-export function ExtendedPopup({ date, onClose }: { date: DateKey; onClose: () => void }) {
+export function ExtendedPopup({ date, page, onClose }: { date: DateKey; page: string; onClose: () => void }) {
+  const locks = usePageLocks(page);
   const blocks = usePlanBlocks(date);
   const cells = useCells(date);
   const categories = useCategories();
@@ -28,6 +30,7 @@ export function ExtendedPopup({ date, onClose }: { date: DateKey; onClose: () =>
     if (e.currentTarget.contains(el) && !el.closest('.sheet')) onClose();
   };
   return (
+    <LocksContext value={locks}>
     <div className="extended-layer" onClick={onBackdrop}>
       <Stage width={WIDTH} height={HEIGHT} maxScale={1.15}>
         {(scale) => (
@@ -48,5 +51,6 @@ export function ExtendedPopup({ date, onClose }: { date: DateKey; onClose: () =>
         )}
       </Stage>
     </div>
+    </LocksContext>
   );
 }

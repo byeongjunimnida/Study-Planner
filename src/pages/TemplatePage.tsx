@@ -10,15 +10,18 @@ import { repo } from '../db/repo';
 import type { CellMap } from '../domain/types';
 import { useTemplateBlocks } from '../state/data';
 import { clearHistory, record } from '../state/history';
+import { LocksContext, usePageLocks } from '../state/locks';
 import { getTools, setTools } from '../state/tools';
 import { paper } from '../styles/tokens';
 
 const NO_CELLS: CellMap = {};
+const LOCK_PAGES = ['template'];
 const TEMPLATE_HEIGHT = 780;
 
 /** 기본 템플릿 편집. 계획 블록만 담는다. */
 export function TemplatePage() {
   const blocks = useTemplateBlocks();
+  const locks = usePageLocks('template');
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
@@ -35,6 +38,7 @@ export function TemplatePage() {
     <div className="screen">
       <Toolbar
         planOnly
+        pages={LOCK_PAGES}
         left={<Link className="button icon-button" aria-label="설정으로" to="/settings"><PrevIcon /></Link>}
         right={<button type="button" className="danger" disabled={!blocks.length} onClick={() => setAsking(true)}>전체 지우기</button>}
       />
@@ -44,7 +48,9 @@ export function TemplatePage() {
             <div className="day-sheet template-sheet" style={{ height: TEMPLATE_HEIGHT }}>
               <div className="section-head"><strong>기본 템플릿</strong></div>
               <p className="template-hint">여기에 그린 계획은 새로 여는 날짜에만 자동으로 들어가요. 이미 연 날짜는 바뀌지 않아요.</p>
-              <Timeline layout={MAIN_LAYOUT} target="template" blocks={blocks} cells={NO_CELLS} />
+              <LocksContext value={locks}>
+                <Timeline layout={MAIN_LAYOUT} target="template" blocks={blocks} cells={NO_CELLS} />
+              </LocksContext>
             </div>
           )}
         </Stage>

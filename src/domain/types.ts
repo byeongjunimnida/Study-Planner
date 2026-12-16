@@ -63,9 +63,12 @@ export interface Cell {
   cat?: string;
   /** 빨간 펜 딴짓 항목 */
   red?: string;
+  /** 한 번에 그은 덩어리의 이름. 지우개는 덩어리째 지운다. */
+  catMark?: string;
+  redMark?: string;
 }
 /** 칸에 그려지는 두 층 */
-export type CellLayer = keyof Cell;
+export type CellLayer = 'cat' | 'red';
 export type CellMap = Record<number, Cell>;
 
 export interface DayCells {
@@ -77,7 +80,7 @@ export type PenWidth = 'thin' | 'thick';
 
 export interface Stroke {
   id: string;
-  /** 'day:날짜' 또는 'ext:날짜'(00~06시 팝업) */
+  /** 'day:날짜', 'ext:날짜'(00~06시 팝업), 'week:월요일'(한 주 총평) */
   surface: string;
   width: PenWidth;
   color: string;
@@ -89,4 +92,32 @@ export interface Stroke {
 export interface Setting {
   key: string;
   value: unknown;
+}
+
+/** 'YYYY-MM' */
+export type MonthKey = string;
+
+/** 한 주 총평. 월요일 날짜로 구분한다. */
+export interface Week {
+  monday: DateKey;
+  praise: string;
+  reflect: string;
+  memo: string;
+  /** 이 주에 나온 명언 */
+  quoteId: string | null;
+}
+
+export interface MonthlyGoal {
+  id: string;
+  month: MonthKey;
+  order: number;
+  text: string;
+  /** 월간 정산에서 확인한 결과 */
+  result: null | 'done' | 'partial' | 'failed';
+}
+
+export interface Quote {
+  id: string;
+  text: string;
+  order: number;
 }

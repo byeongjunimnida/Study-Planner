@@ -28,6 +28,9 @@ export const color = {
   shadow: 'rgba(92, 78, 52, 0.18)',
 } as const;
 
+/** 월간 캘린더의 공부량 5단계(0, 2시간 미만, 4시간 미만, 6시간 미만, 6시간 이상) */
+export const level = ['#FBF9F4', '#EAF1DD', '#D3E1BC', '#B3CA93', '#8FAE6A'] as const;
+
 /** 도구 막대의 펜 그림에 쓰는 색 */
 export const toolColor = {
   steel: '#C9C6BE',
@@ -59,13 +62,16 @@ export const font = {
 } as const;
 
 /** 종이 위 글자 크기(종이 좌표 단위, 가로 1000 기준) */
-export const paperFont = { xs: 17, sm: 20, md: 24, lg: 30, xl: 54, label: 25 } as const;
+export const paperFont = { xs: 17, sm: 20, md: 24, lg: 30, xl: 34, label: 25 } as const;
 
 /** 종이 밖(도구 막대·창) 간격과 크기(px) */
 export const ui = { gap: 8, pad: 12, radius: 14, touch: 44, font: 15, fontSm: 13 } as const;
 
 /** 종이 크기. 비율 1 : 1.3 */
 export const paper = { width: 1000, height: 1300, pad: 28, radius: 8 } as const;
+
+/** 가로 화면에서 두 장을 펼친 너비 */
+export const spreadWidth = paper.width * 2;
 
 /** 일반 펜 굵기 2단계(종이 좌표 단위) */
 export const penWidth = { thin: 2.6, thick: 5.5 } as const;
@@ -78,6 +84,7 @@ export function applyTokens(root: HTMLElement = document.documentElement) {
   };
   set('color', color);
   set('tool', toolColor);
+  set('level', { ...level });
   set('font', font);
   set('paper-font', paperFont, 'px');
   set('ui', ui, 'px');

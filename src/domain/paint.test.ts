@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellRuns, eraseCells, paintHighlight, paintRed, runAt } from './paint';
+import { cellRuns, chunkAt, eraseCells, paintHighlight, paintRed, runAt } from './paint';
 
 const r = (start: number, end: number) => ({ start, end });
 
@@ -46,4 +46,24 @@ it('탭한 칸이 들어 있는 구간을 찾는다', () => {
   expect(runAt(cells, 63, 'red')).toEqual({ start: 63, end: 66, value: 'web' });
   expect(runAt(cells, 56, 'red')).toBeNull();
   expect(runAt(paintRed({}, r(0, 144), 'game'), 143, 'red')).toEqual({ start: 0, end: 144, value: 'game' });
+});
+
+describe('지우개는 한 번에 그은 덩어리째', () => {
+  it('나란히 칠한 같은 색도 따로 구분한다', () => {
+    const cells = paintHighlight(paintHighlight({}, r(60, 63), 'eng', 'm1'), r(63, 66), 'eng', 'm2');
+    expect(chunkAt(cells, 61, 'cat')).toEqual([60, 61, 62]);
+    expect(chunkAt(cells, 64, 'cat')).toEqual([63, 64, 65]);
+    expect(cellRuns(cells, r(36, 144), 'cat')).toHaveLength(1);
+  });
+  it('덧칠한 칸은 새 덩어리에 들어가고, 빨간 펜과는 따로다', () => {
+    const cells = paintRed(paintHighlight(paintHighlight({}, r(60, 66), 'eng', 'm1'), r(62, 63), 'math', 'm2'), r(64, 68), 'game', 'm3');
+    expect(chunkAt(cells, 60, 'cat')).toEqual([60, 61, 63, 64, 65]);
+    expect(chunkAt(cells, 65, 'red')).toEqual([64, 65, 66, 67]);
+    expect(eraseCells(cells, chunkAt(cells, 65, 'red'), 'red')[65]).toEqual({ cat: 'eng', catMark: 'm1' });
+  });
+  it('예전 기록은 이어진 같은 색을 한 덩어리로 본다', () => {
+    const cells = paintHighlight(paintHighlight({}, r(60, 63), 'eng'), r(63, 66), 'eng', 'm2');
+    expect(chunkAt(cells, 60, 'cat')).toEqual([60, 61, 62]);
+    expect(chunkAt(cells, 70, 'cat')).toEqual([]);
+  });
 });

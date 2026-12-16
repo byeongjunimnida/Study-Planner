@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { revert } from './changes';
+import { parseBackup } from '../domain/backup';
 import { createRepo } from './repo';
 import { PlannerDB } from './schema';
 
@@ -51,8 +52,10 @@ describe('저장소', () => {
     ]);
     const cells = await repo.cellsOf(D);
     expect(Object.keys(cells).length).toBe(7);
-    expect(cells[65]).toEqual({ cat: 'study-x', red: 'game' });
-    expect(cells[66]).toEqual({ red: 'game' });
+    expect(cells[65]).toMatchObject({ cat: 'study-x', red: 'game' });
+    expect(cells[63]!.catMark).toBe(cells[65]!.catMark);
+    expect(cells[62]!.catMark).not.toBe(cells[63]!.catMark);
+    expect(cells[66]).toMatchObject({ red: 'game' });
   });
 
   it('실행 취소와 다시 실행', async () => {
@@ -112,10 +115,75 @@ describe('저장소', () => {
     expect(await db.categories.get(id)).toBeUndefined();
     expect(await db.templateBlocks.count()).toBe(0);
     expect(await blocks()).toEqual([]);
-    expect(await repo.cellsOf(D)).toEqual({ 70: { red: 'game' } });
+    expect(await repo.cellsOf(D)).toMatchObject({ 70: { red: 'game' } });
     expect((await db.tasks.toArray())[0]).toMatchObject({ text: '독해', categoryId: null });
 
     await repo.deleteCategory('sleep');
     expect(await db.categories.get('sleep')).toBeDefined();
+  });
+});
+
+describe('2단계 저장', () => {
+  it('기본 명언은 겹치지 않는 365개', async () => {
+    const rows = await db.quotes.toArray();
+    expect(rows).toHaveLength(365);
+    expect(new Set(rows.map((q) => q.text)).size).toBe(365);
+  });
+
+  it('주마다 명언이 정해지고, 다시 열어도 그대로이며, 지워지면 다시 고른다', async () => {
+    await Promise.all([repo.ensureWeek('2026-12-14'), repo.ensureWeek('2026-12-14')]);
+    await repo.updateWeek('2026-12-14', { praise: '꾸준했다' });
+    const first = (await db.weeks.get('2026-12-14'))!;
+    await repo.ensureWeek('2026-12-21');
+    expect((await db.weeks.get('2026-12-21'))!.quoteId).not.toBe(first.quoteId);
+    await repo.ensureWeek('2026-12-14');
+    expect(await db.weeks.get('2026-12-14')).toEqual(first);
+    await repo.deleteQuote(first.quoteId!);
+    await repo.ensureWeek('2026-12-14');
+    const again = (await db.weeks.get('2026-12-14'))!;
+    expect(again.praise).toBe('꾸준했다');
+    expect(again.quoteId).not.toBe(first.quoteId);
+  });
+
+  it('월간 목표는 글이 있을 때만 만들고 순서를 지킨다', async () => {
+    await repo.saveGoal('2026-12', 'a', '  ');
+    await repo.saveGoal('2026-12', 'b', '단어');
+    await repo.saveGoal('2026-12', 'c', '기출');
+    await repo.saveGoal('2026-12', 'b', '단어 1000개');
+    const rows = await db.monthlyGoals.where('month').equals('2026-12').sortBy('order');
+    expect(rows.map((g) => g.text)).toEqual(['단어 1000개', '기출']);
+  });
+
+  it('기록에 쓰인 딴짓 항목은 지우지 않는다', async () => {
+    await repo.markRed(D, { start: 60, end: 61 }, 'game');
+    expect(await repo.deleteDistraction('game')).toBe(false);
+    expect(await repo.deleteDistraction('webtoon')).toBe(true);
+    expect(await db.distractions.count()).toBe(4);
+  });
+
+  it('백업을 가져오면 전부 그 내용으로 바뀐다', async () => {
+    await repo.ensureDay(D);
+    await repo.highlight(D, { start: 60, end: 66 }, 'study-english');
+    await repo.addStroke({ surface: `day:${D}`, width: 'thin', color: '#000', points: [1, 2, 0.5] });
+    const text = JSON.stringify(await repo.exportBackup());
+    const other = new PlannerDB(`test-other-${n}`);
+    const target = createRepo(other);
+    await target.ensureDay('2026-01-01');
+    await target.importBackup(parseBackup(text, other.verno));
+    expect(await other.days.toArray()).toEqual(await db.days.toArray());
+    expect(await target.cellsOf(D)).toEqual(await repo.cellsOf(D));
+    expect(await other.strokes.count()).toBe(1);
+    expect(await other.quotes.count()).toBe(365);
+    await other.delete();
+  });
+
+  it('가져오기가 중간에 실패하면 원래 데이터가 남는다', async () => {
+    await repo.ensureDay(D);
+    const backup = await repo.exportBackup();
+    backup.tables.quotes.push(backup.tables.quotes[0]!);
+    backup.tables.days = [];
+    await expect(repo.importBackup(backup)).rejects.toThrow();
+    expect(await db.days.count()).toBe(1);
+    expect(await db.quotes.count()).toBe(365);
   });
 });

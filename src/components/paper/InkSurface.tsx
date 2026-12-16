@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { repo } from '../../db/repo';
 import { strokeHit } from '../../domain/ink';
 import type { PenWidth, Stroke } from '../../domain/types';
 import { useStrokes } from '../../state/data';
 import { record } from '../../state/history';
+import { LocksContext } from '../../state/locks';
 import { getTools, useTools } from '../../state/tools';
 import { color, penWidth } from '../../styles/tokens';
 import { InkEraserContext, type InkEraser } from './inkEraser';
@@ -39,6 +40,8 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
   const inkMode = tool === 'pen' || tool === 'eraser';
   const eraser = useRef<InkEraser | null>(null);
 
+  const locked = useRef(false);
+  locked.current = !!useContext(LocksContext).pen;
   const strokesRef = useRef<Stroke[]>(strokes);
   const drafts = useRef<Draft[]>([]);
   const hidden = useRef(new Set<string>());
@@ -89,6 +92,7 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
     const round = (n: number, d: number) => Math.round(n * d) / d;
 
     const eraseLine = (x0: number, y0: number, x1: number, y1: number) => {
+      if (locked.current) return;
       const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / ERASER_RADIUS));
       for (let i = 0; i <= steps; i++) {
         const px = x0 + ((x1 - x0) * i) / steps;

@@ -1,19 +1,29 @@
 import type { Cell, CellLayer, CellMap, CellRange } from './types';
 
-function paint(cells: CellMap, range: CellRange, patch: Cell): CellMap {
+const indexes = ({ start, end }: CellRange) => Array.from({ length: end - start }, (_, i) => start + i);
+
+/** 값이 없는 항목을 남기지 않는다. */
+function clean(cell: Cell): Cell {
+  return Object.fromEntries(Object.entries(cell).filter(([, v]) => v !== undefined));
+}
+
+function paint(cells: CellMap, range: CellRange, layer: CellLayer, value: string, mark?: string): CellMap {
+  const key = `${layer}Mark` as const;
+  const same = cells[range.start];
+  if (same?.[layer] === value && chunkAt(cells, range.start, layer).join() === indexes(range).join()) return cells;
   const next: CellMap = { ...cells };
-  for (let i = range.start; i < range.end; i++) next[i] = { ...next[i], ...patch };
+  for (const i of indexes(range)) next[i] = clean({ ...next[i], [layer]: value, [key]: mark });
   return next;
 }
 
-/** 형광펜. 이미 있던 형광펜 색은 새 색으로 바뀌고, 빨간 펜은 그대로 둔다. */
-export function paintHighlight(cells: CellMap, range: CellRange, categoryId: string): CellMap {
-  return paint(cells, range, { cat: categoryId });
+/** 형광펜. 이미 있던 형광펜 색은 새 색으로 바뀌고, 빨간 펜은 그대로 둔다. mark는 한 번에 그은 덩어리의 이름 */
+export function paintHighlight(cells: CellMap, range: CellRange, categoryId: string, mark?: string): CellMap {
+  return paint(cells, range, 'cat', categoryId, mark);
 }
 
 /** 빨간 펜(딴짓). 형광펜 위에 겹쳐진다. */
-export function paintRed(cells: CellMap, range: CellRange, distractionId: string): CellMap {
-  return paint(cells, range, { red: distractionId });
+export function paintRed(cells: CellMap, range: CellRange, distractionId: string, mark?: string): CellMap {
+  return paint(cells, range, 'red', distractionId, mark);
 }
 
 /** 고른 층만 지운다. 아무것도 안 남은 칸은 없앤다. */
@@ -23,6 +33,7 @@ export function eraseCells(cells: CellMap, targets: Iterable<number>, layer: Cel
     if (!next[i]?.[layer]) continue;
     const rest: Cell = { ...next[i] };
     delete rest[layer];
+    delete rest[`${layer}Mark`];
     if (rest.cat || rest.red) next[i] = rest;
     else delete next[i];
   }
@@ -30,7 +41,7 @@ export function eraseCells(cells: CellMap, targets: Iterable<number>, layer: Cel
 }
 
 export function sameCell(a: Cell | undefined, b: Cell | undefined): boolean {
-  return a?.cat === b?.cat && a?.red === b?.red;
+  return a?.cat === b?.cat && a?.red === b?.red && a?.catMark === b?.catMark && a?.redMark === b?.redMark;
 }
 
 export interface CellRun extends CellRange {
@@ -59,4 +70,16 @@ export function runAt(cells: CellMap, cell: number, layer: CellLayer): CellRun |
   while (cells[start - 1]?.[layer] === value) start--;
   while (cells[end]?.[layer] === value) end++;
   return { start, end, value };
+}
+
+/**
+ * 그 칸을 칠할 때 한 번에 그은 덩어리의 모든 칸.
+ * 덩어리 이름이 없는 예전 기록은 같은 내용으로 이어진 구간을 한 덩어리로 본다.
+ */
+export function chunkAt(cells: CellMap, cell: number, layer: CellLayer): number[] {
+  const key = `${layer}Mark` as const;
+  const mark = cells[cell]?.[key];
+  if (mark) return Object.keys(cells).map(Number).filter((i) => cells[i]![key] === mark);
+  const run = runAt(cells, cell, layer);
+  return run ? indexes(run).filter((i) => !cells[i]![key]) : [];
 }

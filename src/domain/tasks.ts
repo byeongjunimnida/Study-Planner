@@ -13,7 +13,7 @@ export function nextStatus(s: TaskStatus): TaskStatus {
   return NEXT[s];
 }
 
-export function nextOrder(tasks: Task[]): number {
+export function nextOrder(tasks: { order: number }[]): number {
   return tasks.reduce((max, t) => Math.max(max, t.order + 1), 0);
 }
 

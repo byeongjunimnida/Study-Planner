@@ -1,7 +1,8 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type {
-  Category, Day, DayCells, Distraction, PlanBlock, Setting, Stroke, Task, TemplateBlock,
+  Category, Day, DayCells, Distraction, MonthlyGoal, PlanBlock, Quote, Setting, Stroke, Task, TemplateBlock, Week,
 } from '../domain/types';
+import { seedQuotes } from './quotes';
 import { seedCategories, seedDistractions } from './seed';
 import { upgradeToV2 } from './upgrade';
 
@@ -15,6 +16,9 @@ export class PlannerDB extends Dexie {
   strokes!: EntityTable<Stroke, 'id'>;
   templateBlocks!: EntityTable<TemplateBlock, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
+  weeks!: EntityTable<Week, 'monday'>;
+  monthlyGoals!: EntityTable<MonthlyGoal, 'id'>;
+  quotes!: EntityTable<Quote, 'id'>;
 
   constructor(name = 'study-planner') {
     super(name);
@@ -30,9 +34,13 @@ export class PlannerDB extends Dexie {
       settings: 'key',
     });
     this.version(2).upgrade(upgradeToV2);
+    this.version(3)
+      .stores({ weeks: 'monday', monthlyGoals: 'id, month', quotes: 'id, order' })
+      .upgrade((tx) => tx.table('quotes').bulkAdd(seedQuotes()));
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(seedCategories());
       tx.table('distractions').bulkAdd(seedDistractions());
+      tx.table('quotes').bulkAdd(seedQuotes());
     });
   }
 }

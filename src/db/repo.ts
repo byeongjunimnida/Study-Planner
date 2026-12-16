@@ -1,13 +1,17 @@
+import { BACKUP_TABLES, type Backup, type BackupRows, type BackupTable } from '../domain/backup';
 import { removeCategory } from '../domain/category';
 import { addDays } from '../domain/date';
 import { eraseCells, paintHighlight, paintRed, sameCell } from '../domain/paint';
 import { insertBlock, resizeRange, type BlockEdge } from '../domain/plan';
+import { pickQuote } from '../domain/quote';
 import { carryToNextDay, nextOrder } from '../domain/tasks';
 import { instantiateTemplate } from '../domain/template';
-import type { Category, CellLayer, CellMap, CellRange, DateKey, Day, PlanBlock, Stroke, Task, TemplateBlock } from '../domain/types';
+import type { Category, CellLayer, CellMap, CellRange, DateKey, Day, MonthKey, PlanBlock, Stroke, Task, TemplateBlock, Week } from '../domain/types';
 import { commit, diffRows, enqueue, type Change } from './changes';
 import { newId } from './id';
 import { db as appDb, type PlannerDB } from './schema';
+
+const TABLE_NAMES = Object.keys(BACKUP_TABLES) as BackupTable[];
 
 /** 계획을 그리는 곳: 특정 날짜 또는 기본 템플릿 */
 export type PlanTarget = { date: DateKey } | 'template';
@@ -114,8 +118,8 @@ export function createRepo(db: PlannerDB) {
 
     // ── 형광펜·빨간 펜 ──
     highlight: (date: DateKey, range: CellRange, categoryId: string) =>
-      changeCells(date, (c) => paintHighlight(c, range, categoryId)),
-    markRed: (date: DateKey, range: CellRange, item: string) => changeCells(date, (c) => paintRed(c, range, item)),
+      changeCells(date, (c) => paintHighlight(c, range, categoryId, newId())),
+    markRed: (date: DateKey, range: CellRange, item: string) => changeCells(date, (c) => paintRed(c, range, item, newId())),
     erase: (date: DateKey, targets: number[], layer: CellLayer) => changeCells(date, (c) => eraseCells(c, targets, layer)),
     cellsOf,
 
@@ -161,6 +165,93 @@ export function createRepo(db: PlannerDB) {
           await db.templateBlocks.bulkAdd(after.templateBlocks);
           await db.dayCells.bulkPut(after.dayCells.filter((d, i) => d !== before.dayCells[i]));
           await db.tasks.bulkPut(after.tasks.filter((t, i) => t !== before.tasks[i]));
+        }),
+      );
+    },
+
+    // ── 딴짓 항목 ──
+    addDistraction(name: string): Promise<void> {
+      return enqueue(() =>
+        db.transaction('rw', db.distractions, async () => {
+          const order = (await db.distractions.toArray()).reduce((m, d) => Math.max(m, d.order + 1), 0);
+          await db.distractions.add({ id: newId(), name, order });
+        }),
+      );
+    },
+    renameDistraction: (id: string, name: string) => db.distractions.update(id, { name }),
+    /** 기록에 쓰인 적이 없을 때만 지운다. 지웠으면 true */
+    deleteDistraction(id: string): Promise<boolean> {
+      return enqueue(() =>
+        db.transaction('rw', db.distractions, db.dayCells, async () => {
+          const days = await db.dayCells.toArray();
+          if (days.some((d) => Object.values(d.cells).some((c) => c.red === id))) return false;
+          await db.distractions.delete(id);
+          return true;
+        }),
+      );
+    },
+
+    // ── 한 주 총평 ──
+    /** 그 주를 처음 열면 명언을 하나 정해 둔다. 정해 둔 명언이 지워졌으면 다시 고른다. */
+    ensureWeek(monday: DateKey): Promise<void> {
+      return enqueue(() =>
+        db.transaction('rw', db.weeks, db.quotes, async () => {
+          const week = await db.weeks.get(monday);
+          if (week?.quoteId && (await db.quotes.get(week.quoteId))) return;
+          const quoteId = pickQuote(await db.quotes.orderBy('order').toArray(), await db.weeks.toArray(), monday);
+          if (week && week.quoteId === quoteId) return;
+          await db.weeks.put({ monday, praise: '', reflect: '', memo: '', ...week, quoteId });
+        }),
+      );
+    },
+    updateWeek: (monday: DateKey, patch: Partial<Pick<Week, 'praise' | 'reflect' | 'memo'>>) => db.weeks.update(monday, patch),
+
+    // ── 월간 목표 ──
+    saveGoal(month: MonthKey, id: string, text: string): Promise<void> {
+      return enqueue(() =>
+        db.transaction('rw', db.monthlyGoals, async () => {
+          if (await db.monthlyGoals.get(id)) await db.monthlyGoals.update(id, { text });
+          else if (text.trim()) {
+            const order = nextOrder(await db.monthlyGoals.where('month').equals(month).toArray());
+            await db.monthlyGoals.add({ id, month, order, text, result: null });
+          }
+        }),
+      );
+    },
+    deleteGoal: (id: string) => enqueue(() => db.monthlyGoals.delete(id)),
+
+    // ── 명언 ──
+    addQuote(text: string): Promise<void> {
+      return enqueue(() =>
+        db.transaction('rw', db.quotes, async () => {
+          const last = await db.quotes.orderBy('order').last();
+          await db.quotes.add({ id: newId(), text, order: (last?.order ?? -1) + 1 });
+        }),
+      );
+    },
+    updateQuote: (id: string, text: string) => db.quotes.update(id, { text }),
+    deleteQuote: (id: string) => enqueue(() => db.quotes.delete(id)),
+
+    // ── 백업 ──
+    exportBackup(): Promise<Backup> {
+      return enqueue(() =>
+        db.transaction('r', TABLE_NAMES, async () => {
+          const entries = await Promise.all(TABLE_NAMES.map(async (t) => [t, await db.table(t).toArray()] as const));
+          return {
+            app: 'study-planner' as const, version: db.verno, exportedAt: new Date().toISOString(),
+            tables: Object.fromEntries(entries) as BackupRows,
+          };
+        }),
+      );
+    },
+    /** 지금 데이터를 전부 백업 내용으로 바꾼다. 중간에 실패하면 원래대로 남는다. */
+    importBackup(backup: Backup): Promise<void> {
+      return enqueue(() =>
+        db.transaction('rw', TABLE_NAMES, async () => {
+          for (const t of TABLE_NAMES) {
+            await db.table(t).clear();
+            await db.table(t).bulkAdd(backup.tables[t]);
+          }
         }),
       );
     },
