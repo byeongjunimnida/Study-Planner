@@ -1,10 +1,11 @@
 import { repo } from '../../db/repo';
 import { addDays } from '../../domain/date';
-import { extendedRecorded, formatDuration } from '../../domain/stats';
+import { hasExtendedRecord } from '../../domain/stats';
 import type { Day } from '../../domain/types';
 import { useCells, usePlanBlocks } from '../../state/data';
 import { paper } from '../../styles/tokens';
 import { AutoField } from '../common/AutoField';
+import { NextIcon, PrevIcon } from '../common/Icons';
 import { InkSurface } from '../paper/InkSurface';
 import { MAIN_LAYOUT } from '../timeline/layouts';
 import { Timeline } from '../timeline/Timeline';
@@ -24,8 +25,8 @@ export function DaySheet({ day, scale, onOpenExtended }: Props) {
   const next = addDays(date, 1);
   const blocks = usePlanBlocks(date);
   const cells = useCells(date);
-  const before = extendedRecorded(cells);
-  const after = extendedRecorded(useCells(next));
+  const before = hasExtendedRecord(cells);
+  const after = hasExtendedRecord(useCells(next));
 
   return (
     <InkSurface surface={`day:${date}`} width={paper.width} height={paper.height} scale={scale}>
@@ -47,11 +48,11 @@ export function DaySheet({ day, scale, onOpenExtended }: Props) {
         <section className="day-timeline">
           <div className="section-head timeline-head">
             <button type="button" aria-label="그날 0시부터 6시" onClick={() => onOpenExtended(date)}>
-              ◂ <small>00~06</small>{before > 0 && <b>+{formatDuration(before)}</b>}
+              <PrevIcon />{before && <i className="record-dot" />}
             </button>
             <span>Time Line</span>
             <button type="button" aria-label="다음날 0시부터 6시" onClick={() => onOpenExtended(next)}>
-              {after > 0 && <b>+{formatDuration(after)}</b>}<small>다음날 00~06</small> ▸
+              {after && <i className="record-dot" />}<NextIcon />
             </button>
           </div>
           <Timeline layout={MAIN_LAYOUT} target={{ date }} blocks={blocks} cells={cells} droppable />

@@ -3,6 +3,7 @@ import type {
   Category, Day, DayCells, Distraction, PlanBlock, Setting, Stroke, Task, TemplateBlock,
 } from '../domain/types';
 import { seedCategories, seedDistractions } from './seed';
+import { upgradeToV2 } from './upgrade';
 
 export class PlannerDB extends Dexie {
   categories!: EntityTable<Category, 'id'>;
@@ -28,6 +29,7 @@ export class PlannerDB extends Dexie {
       templateBlocks: 'id',
       settings: 'key',
     });
+    this.version(2).upgrade(upgradeToV2);
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(seedCategories());
       tx.table('distractions').bulkAdd(seedDistractions());

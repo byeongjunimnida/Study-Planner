@@ -7,13 +7,14 @@ export const DEFAULT_DISTRACTION = 'just';
 export function seedCategories(): Category[] {
   return [
     { id: 'sleep', kind: 'sleep', name: '수면', color: seedColor.sleep, order: 0 },
-    { id: 'misc', kind: 'misc', name: '잡다한 것', color: seedColor.misc, order: 1 },
-    { id: 'leisure', kind: 'leisure', name: '여가', color: seedColor.leisure, order: 2 },
-    { id: 'study-algorithm', kind: 'study', name: '알고리즘', color: palette[0], order: 3 },
-    { id: 'study-english', kind: 'study', name: '영어', color: palette[1], order: 4 },
-    { id: 'study-major', kind: 'study', name: '전공', color: palette[2], order: 5 },
+    { id: 'leisure', kind: 'leisure', name: '여가', color: seedColor.leisure, order: 1 },
+    { id: 'misc', kind: 'misc', name: '생활', color: seedColor.misc, order: 2 },
+    { id: 'study-english', kind: 'study', name: '영어', color: palette[1], order: 3 },
   ];
 }
+
+/** 첫 버전에만 들어 있던 예시 과목. 쓴 적이 없으면 지운다. */
+export const RETIRED_CATEGORIES = ['study-algorithm', 'study-major'];
 
 export function seedDistractions(): Distraction[] {
   return [

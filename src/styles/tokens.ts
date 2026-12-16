@@ -3,27 +3,42 @@
  * applyTokens()가 CSS 변수(--color-paper 등)로 등록한다.
  */
 export const color = {
-  /** 종이 바깥 배경 */
-  desk: '#E9E8EF',
+  /** 종이 바깥 배경(크림) */
+  desk: '#F2ECE0',
   paper: '#FFFFFF',
-  /** 연한 남보라색 헤더 띠 */
-  band: '#D9DAF0',
-  bandText: '#44476B',
-  /** 회색 입력 칸 */
-  field: '#F3F3F6',
-  line: '#C9CAD6',
+  /** 연두색 헤더 띠 */
+  band: '#E3EBD2',
+  bandText: '#4F6039',
+  /** 입력 칸 */
+  field: '#F8F5ED',
+  line: '#D8D2C3',
   /** 시간표 10분 칸 경계(옅게) */
-  lineFaint: '#E6E6EE',
-  text: '#33343F',
-  textMuted: '#85879A',
-  accent: '#6B6FA8',
+  lineFaint: '#EEEADF',
+  text: '#3D3A34',
+  textMuted: '#857F72',
+  accent: '#66834A',
   onAccent: '#FFFFFF',
-  danger: '#C8484B',
+  danger: '#BF4B43',
   /** 빨간 펜 빗금 */
-  red: '#D9534F',
+  red: '#DD6B62',
   ink: '#1E1E24',
-  backdrop: 'rgba(233, 232, 239, 0.6)',
-  shadow: 'rgba(60, 62, 95, 0.18)',
+  /** 기록이 있다는 작은 점 */
+  record: '#EFB94B',
+  backdrop: 'rgba(242, 236, 224, 0.66)',
+  shadow: 'rgba(92, 78, 52, 0.18)',
+} as const;
+
+/** 도구 막대의 펜 그림에 쓰는 색 */
+export const toolColor = {
+  steel: '#C9C6BE',
+  sleeve: '#5E5A53',
+  inkBody: '#4A4844',
+  planBody: '#F1CE72',
+  wood: '#F3DFBF',
+  highlighterBody: '#CFE0A3',
+  redBody: '#E58B82',
+  rubber: '#F3B9B4',
+  eraserSleeve: '#FBF7EC',
 } as const;
 
 /** 처음 설치할 때 들어가는 카테고리 색 */
@@ -47,7 +62,7 @@ export const font = {
 export const paperFont = { xs: 17, sm: 20, md: 24, lg: 30, xl: 54 } as const;
 
 /** 종이 밖(도구 막대·창) 간격과 크기(px) */
-export const ui = { gap: 8, pad: 12, radius: 10, touch: 44, font: 15, fontSm: 13 } as const;
+export const ui = { gap: 8, pad: 12, radius: 14, touch: 44, font: 15, fontSm: 13 } as const;
 
 /** 종이 크기. 비율 1 : 1.3 */
 export const paper = { width: 1000, height: 1300, pad: 28, radius: 8 } as const;
@@ -62,6 +77,7 @@ export function applyTokens(root: HTMLElement = document.documentElement) {
     for (const [k, v] of Object.entries(values)) root.style.setProperty(`--${prefix}-${kebab(k)}`, `${v}${unit}`);
   };
   set('color', color);
+  set('tool', toolColor);
   set('font', font);
   set('paper-font', paperFont, 'px');
   set('ui', ui, 'px');

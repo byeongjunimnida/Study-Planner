@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ConfirmDialog } from '../components/common/Dialog';
+import { PrevIcon } from '../components/common/Icons';
 import { Stage } from '../components/paper/Stage';
-import { EXTENDED_LAYOUT, MAIN_LAYOUT } from '../components/timeline/layouts';
+import { MAIN_LAYOUT } from '../components/timeline/layouts';
 import { Timeline } from '../components/timeline/Timeline';
 import { Toolbar } from '../components/toolbar/Toolbar';
 import { repo } from '../db/repo';
@@ -13,6 +14,7 @@ import { getTools, setTools } from '../state/tools';
 import { paper } from '../styles/tokens';
 
 const NO_CELLS: CellMap = {};
+const TEMPLATE_HEIGHT = 780;
 
 /** 기본 템플릿 편집. 계획 블록만 담는다. */
 export function TemplatePage() {
@@ -20,12 +22,12 @@ export function TemplatePage() {
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
-    const { tool, eraser } = getTools();
+    const { tool } = getTools();
     clearHistory();
-    setTools({ tool: 'plan', eraser: 'plan' });
+    setTools({ tool: 'plan', taskId: null });
     return () => {
       clearHistory();
-      setTools({ tool, eraser });
+      setTools({ tool });
     };
   }, []);
 
@@ -33,18 +35,16 @@ export function TemplatePage() {
     <div className="screen">
       <Toolbar
         planOnly
-        left={<Link className="button" to="/settings">‹ 설정</Link>}
+        left={<Link className="button icon-button" aria-label="설정으로" to="/settings"><PrevIcon /></Link>}
         right={<button type="button" className="danger" disabled={!blocks.length} onClick={() => setAsking(true)}>전체 지우기</button>}
       />
       <div className="workspace">
-        <Stage width={paper.width} height={paper.height}>
+        <Stage width={paper.width} height={TEMPLATE_HEIGHT}>
           {() => (
-            <div className="day-sheet template-sheet">
+            <div className="day-sheet template-sheet" style={{ height: TEMPLATE_HEIGHT }}>
               <div className="section-head"><strong>기본 템플릿</strong></div>
               <p className="template-hint">여기에 그린 계획은 새로 여는 날짜에만 자동으로 들어가요. 이미 연 날짜는 바뀌지 않아요.</p>
               <Timeline layout={MAIN_LAYOUT} target="template" blocks={blocks} cells={NO_CELLS} />
-              <div className="section-head">00:00~06:00</div>
-              <Timeline layout={EXTENDED_LAYOUT} target="template" blocks={blocks} cells={NO_CELLS} />
             </div>
           )}
         </Stage>

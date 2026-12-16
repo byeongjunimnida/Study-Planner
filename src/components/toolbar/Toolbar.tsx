@@ -1,27 +1,14 @@
 import type { ReactNode } from 'react';
 import { useCategories } from '../../state/data';
 import { redoLast, undoLast, useHistory } from '../../state/history';
-import { setTools, useTools, type EraserKind, type Tool } from '../../state/tools';
+import { setTools, useTools, type Tool } from '../../state/tools';
 import { CategoryChips } from '../common/CategoryChips';
-
-const TOOLS: { tool: Tool; name: string }[] = [
-  { tool: 'pen', name: '일반 펜' },
-  { tool: 'plan', name: '계획 펜' },
-  { tool: 'highlight', name: '형광펜' },
-  { tool: 'red', name: '빨간 펜' },
-  { tool: 'eraser', name: '지우개' },
-];
-const ERASERS: { kind: EraserKind; name: string }[] = [
-  { kind: 'ink', name: '일반 펜' },
-  { kind: 'plan', name: '계획 블록' },
-  { kind: 'hl', name: '형광펜' },
-  { kind: 'red', name: '빨간 펜' },
-];
+import { EraserIcon, HighlighterIcon, PenIcon, PlanPenIcon, RedoIcon, RedPenIcon, UndoIcon } from '../common/Icons';
 
 interface Props {
   left?: ReactNode;
   right?: ReactNode;
-  /** 템플릿 편집에서는 계획 펜과 계획 지우개만 쓴다. */
+  /** 템플릿 편집에서는 계획 펜과 지우개만 쓰고, 할 일 팔레트가 없으므로 색을 여기서 고른다. */
   planOnly?: boolean;
 }
 
@@ -29,49 +16,48 @@ export function Toolbar({ left, right, planOnly }: Props) {
   const state = useTools();
   const categories = useCategories();
   const history = useHistory();
-  const tools = planOnly ? TOOLS.filter((t) => t.tool === 'plan' || t.tool === 'eraser') : TOOLS;
+  const current = categories.find((c) => c.id === state.categoryId);
+  const usesColor = state.tool === 'plan' || state.tool === 'highlight';
+
+  const tools: { tool: Tool; name: string; icon: ReactNode }[] = [
+    { tool: 'pen', name: '일반 펜', icon: <PenIcon /> },
+    { tool: 'plan', name: '계획 펜', icon: <PlanPenIcon tip={current?.color} /> },
+    { tool: 'highlight', name: '형광펜', icon: <HighlighterIcon tip={current?.color} /> },
+    { tool: 'red', name: '빨간 펜(딴짓)', icon: <RedPenIcon /> },
+    { tool: 'eraser', name: '지우개', icon: <EraserIcon /> },
+  ];
 
   return (
     <div className="toolbar">
       {left}
-      <div className="tool-group" role="group" aria-label="도구">
-        {tools.map(({ tool, name }) => (
-          <button key={tool} type="button" className={`tool tool-${tool}`} aria-pressed={state.tool === tool} onClick={() => setTools({ tool })}>
-            {name}
+      <div className="pen-tray" role="group" aria-label="도구">
+        {tools.filter((t) => !planOnly || t.tool === 'plan' || t.tool === 'eraser').map(({ tool, name, icon }) => (
+          <button key={tool} type="button" className="tool" aria-label={name} aria-pressed={state.tool === tool} onClick={() => setTools({ tool })}>
+            {icon}
           </button>
         ))}
       </div>
-      <div className="tool-group">
-        <button type="button" aria-label="실행 취소" disabled={!history.past.length} onClick={() => void undoLast()}>↶</button>
-        <button type="button" aria-label="다시 실행" disabled={!history.future.length} onClick={() => void redoLast()}>↷</button>
+      <div className="button-group">
+        <button type="button" className="icon-button" aria-label="실행 취소" disabled={!history.past.length} onClick={() => void undoLast()}><UndoIcon /></button>
+        <button type="button" className="icon-button" aria-label="다시 실행" disabled={!history.future.length} onClick={() => void redoLast()}><RedoIcon /></button>
       </div>
-      {right}
       <div className="tool-options">
-        {state.tool === 'pen' && (
-          <div className="chips">
-            <button type="button" className="chip" aria-pressed={state.width === 'thin'} onClick={() => setTools({ width: 'thin' })}>
-              <span className="pen-line thin" />가늘게
-            </button>
-            <button type="button" className="chip" aria-pressed={state.width === 'thick'} onClick={() => setTools({ width: 'thick' })}>
-              <span className="pen-line thick" />굵게
-            </button>
-          </div>
+        {state.tool === 'pen' && (['thin', 'thick'] as const).map((width) => (
+          <button
+            key={width} type="button" className="icon-button" aria-label={width === 'thin' ? '가늘게' : '굵게'}
+            aria-pressed={state.width === width} onClick={() => setTools({ width })}
+          >
+            <span className={`pen-line ${width}`} />
+          </button>
+        ))}
+        {usesColor && !planOnly && current && (
+          <span className="current-color"><span className="dot" style={{ background: current.color }} />{current.name}</span>
         )}
-        {(state.tool === 'plan' || state.tool === 'highlight') && (
+        {state.tool === 'plan' && planOnly && (
           <CategoryChips categories={categories} selected={state.categoryId} onSelect={(categoryId) => setTools({ categoryId })} />
         )}
-        {state.tool === 'red' && <span className="hint">딴짓한 시간을 칠한 뒤 항목을 고르세요</span>}
-        {state.tool === 'eraser' && !planOnly && (
-          <div className="chips">
-            {ERASERS.map(({ kind, name }) => (
-              <button key={kind} type="button" className="chip" aria-pressed={state.eraser === kind} onClick={() => setTools({ eraser: kind })}>
-                {name} 지우기
-              </button>
-            ))}
-          </div>
-        )}
-        {state.tool === 'eraser' && planOnly && <span className="hint">지울 블록을 문지르세요</span>}
       </div>
+      {right}
     </div>
   );
 }

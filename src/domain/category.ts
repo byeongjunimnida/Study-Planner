@@ -1,4 +1,5 @@
 import { CELL_MINUTES } from './cells';
+import { eraseCells } from './paint';
 import type { Category, DayCells, PlanBlock, Task, TemplateBlock } from './types';
 
 export interface CategoryData {
@@ -14,11 +15,11 @@ export function canDelete(c: Category): boolean {
   return c.kind === 'study';
 }
 
-/** 모든 날짜에 형광펜으로 기록된 시간(분) */
+/** 모든 날짜에 그 카테고리로 집계되는 시간(분). 딴짓이 겹친 칸은 딴짓으로 세므로 뺀다. */
 export function categoryUsage(dayCells: DayCells[], categoryId: string): number {
   let n = 0;
   for (const d of dayCells) {
-    for (const cell of Object.values(d.cells)) if (cell.t === 'hl' && cell.cat === categoryId) n++;
+    for (const cell of Object.values(d.cells)) if (!cell.red && cell.cat === categoryId) n++;
   }
   return n * CELL_MINUTES;
 }
@@ -35,9 +36,8 @@ export function removeCategory(data: CategoryData, categoryId: string): Category
     planBlocks: data.planBlocks.filter((b) => b.categoryId !== categoryId),
     templateBlocks: data.templateBlocks.filter((b) => b.categoryId !== categoryId),
     dayCells: data.dayCells.map((d) => {
-      const entries = Object.entries(d.cells);
-      const kept = entries.filter(([, c]) => !(c.t === 'hl' && c.cat === categoryId));
-      return kept.length === entries.length ? d : { ...d, cells: Object.fromEntries(kept) };
+      const targets = Object.keys(d.cells).map(Number).filter((i) => d.cells[i]!.cat === categoryId);
+      return targets.length ? { ...d, cells: eraseCells(d.cells, targets, 'cat') } : d;
     }),
     tasks: data.tasks.map((t) => (t.categoryId === categoryId ? { ...t, categoryId: null } : t)),
   };

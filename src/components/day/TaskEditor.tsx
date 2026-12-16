@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { repo } from '../../db/repo';
+import { cleanLabel } from '../../domain/label';
 import type { Category, DateKey, Task } from '../../domain/types';
 import { CategoryChips } from '../common/CategoryChips';
+import { ColorPicker } from '../common/ColorPicker';
 import { Dialog } from '../common/Dialog';
 
-const QUICK_MINUTES = [30, 60, 90, 120];
 export const LAST_CATEGORY = 'lastTaskCategory';
 
 interface Props {
@@ -19,42 +20,50 @@ interface Props {
 export function TaskEditor({ date, task, defaultCategory, categories, onClose }: Props) {
   const [text, setText] = useState(task?.text ?? '');
   const [categoryId, setCategoryId] = useState(task ? task.categoryId : defaultCategory);
-  const [minutes, setMinutes] = useState(task ? String(task.estMinutes ?? '') : '');
+  /** 새 색을 골랐으면 그 색으로 카테고리를 새로 만든다. */
+  const [newColor, setNewColor] = useState<string | null>(null);
 
-  const save = () => {
-    const fields = {
-      text: text.trim(),
-      categoryId,
-      estMinutes: Math.min(1440, Number.parseInt(minutes, 10) || 0) || null,
-    };
-    if (!fields.text) return;
-    if (task) void repo.updateTask(task.id, fields);
-    else void repo.addTask(date, fields);
-    if (categoryId) void repo.setSetting(LAST_CATEGORY, categoryId);
+  const name = cleanLabel(text) || text.trim();
+  const sameName = newColor ? categories.find((c) => c.name === name) : undefined;
+
+  const choose = (id: string) => {
+    const picked = categories.find((c) => c.id === id);
+    // 비어 있거나 다른 카테고리 이름이 채워져 있을 때만 바꾼다. 직접 쓴 내용은 지우지 않는다.
+    if (picked && (!text.trim() || categories.some((c) => c.name === text))) setText(picked.name);
+    setCategoryId(id);
+    setNewColor(null);
+  };
+
+  const save = async () => {
+    const content = text.trim();
+    if (!content) return;
     onClose();
+    const id = newColor ? (sameName?.id ?? (await repo.addCategory(name, newColor))) : categoryId;
+    const fields = { text: content, categoryId: id };
+    if (task) await repo.updateTask(task.id, fields);
+    else await repo.addTask(date, fields);
+    if (id) await repo.setSetting(LAST_CATEGORY, id);
   };
 
   return (
     <Dialog title={task ? '할 일 수정' : '할 일 추가'} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <CategoryChips categories={categories} selected={categoryId} onSelect={setCategoryId} />
+      <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <label>
           내용
-          <input className="field" autoFocus value={text} placeholder="예: 독해(23p)" onChange={(e) => setText(e.target.value)} />
+          <input className="field" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
         </label>
-        <label>
-          예상 시간(분)
-          <input
-            className="field" inputMode="numeric" value={minutes}
-            onChange={(e) => setMinutes(e.target.value.replace(/\D/g, '').slice(0, 4))}
-          />
-        </label>
-        <div className="chips">
-          {QUICK_MINUTES.map((m) => (
-            <button key={m} type="button" className="chip" aria-pressed={minutes === String(m)} onClick={() => setMinutes(String(m))}>
-              {m}분
-            </button>
-          ))}
+        <div className="form-part">
+          <span>카테고리</span>
+          <CategoryChips categories={categories} selected={newColor ? null : categoryId} onSelect={choose} />
+        </div>
+        <div className="form-part">
+          <span>새 색으로 만들기</span>
+          <ColorPicker value={newColor} onChange={setNewColor} />
+          {newColor && name && (
+            <small>
+              {sameName ? `이미 있는 '${name}' 카테고리의 색을 써요` : `'${name}' 카테고리가 새로 만들어져요`}
+            </small>
+          )}
         </div>
         <div className="dialog-actions">
           <button type="button" onClick={onClose}>취소</button>

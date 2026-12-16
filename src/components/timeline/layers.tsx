@@ -6,9 +6,9 @@ import { font, paperFont } from '../../styles/tokens';
 import { HOUR_W } from './layouts';
 import { roughBand } from './texture';
 
-/** 칸 안에서 위쪽은 라벨 자리, 그 아래에 형광펜과 빗금을 그린다. */
-const MARK_TOP = 31;
-const MARK_H = 27;
+/** 형광펜은 칸 높이(70)보다 얇고, 위쪽에 라벨 자리를 남긴다. */
+const MARK_TOP = 23;
+const MARK_H = 41;
 const LABEL_INDENT = 9;
 
 interface Box { x: number; y: number; w: number; row: number; start: number }
@@ -72,35 +72,41 @@ export function HighlightRun({ layout, range, color }: MarkProps) {
         <g key={b.start}>
           <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y, MARK_H, b.row, 1.3)} opacity={0.88} />
           {/* 잉크가 고르지 않게 묻은 얼룩 */}
-          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 3, 6, b.row + 100, 2.4)} opacity={0.22} />
-          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 17, 7, b.row + 200, 2.6)} opacity={0.3} />
+          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 5, 8, b.row + 100, 2.4)} opacity={0.22} />
+          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 27, 9, b.row + 200, 2.6)} opacity={0.3} />
         </g>
       ))}
     </g>
   );
 }
 
+/** 칸을 가득 채우는 옅은 빗금. 아래의 형광펜과 글씨가 비쳐 보인다. */
 export function RedRun({ layout, range }: Omit<MarkProps, 'color'>) {
   const id = useId();
   return (
     <g className="red-mark">
-      <pattern id={id} width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect className="red-stripe" width="6" height="13" />
+      <pattern id={id} width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect className="red-stripe" width="3" height="12" />
       </pattern>
       {boxes(layout, range).map((b) => (
         <g key={b.start}>
-          <rect className="red-base" x={b.x} y={MARK_TOP + b.y} width={b.w} height={MARK_H} />
-          <rect x={b.x} y={MARK_TOP + b.y} width={b.w} height={MARK_H} fill={`url(#${id})`} />
+          <rect className="red-base" x={b.x} y={b.y} width={b.w} height={layout.rowH} />
+          <rect x={b.x} y={b.y} width={b.w} height={layout.rowH} fill={`url(#${id})`} />
         </g>
       ))}
     </g>
   );
 }
 
-interface BracketProps extends MarkProps { limit: CellRange; filled?: boolean }
+interface BracketProps extends MarkProps {
+  limit: CellRange;
+  filled?: boolean;
+  /** 계획 펜일 때 끌 수 있는 손잡이를 보여준다. */
+  handles?: boolean;
+}
 
 /** 시작 칸 왼쪽 위 「 와 끝 칸 오른쪽 아래 」 만 그린다. */
-export function Bracket({ layout, range, color, limit, filled }: BracketProps) {
+export function Bracket({ layout, range, color, limit, filled, handles }: BracketProps) {
   const visible = clip(range, limit);
   if (visible.end <= visible.start) return null;
   const all = boxes(layout, visible);
@@ -119,6 +125,8 @@ export function Bracket({ layout, range, color, limit, filled }: BracketProps) {
         <path d={`M${first.x + m} ${first.y + m + arm}V${first.y + m}H${first.x + m + arm}`} />
       )}
       {range.end <= limit.end && <path d={`M${right} ${bottom - arm}V${bottom}H${right - arm}`} />}
+      {handles && range.start >= limit.start && <rect className="handle" x={first.x - 4} y={first.y + layout.rowH / 2 - 12} width={8} height={24} rx={4} />}
+      {handles && range.end <= limit.end && <rect className="handle" x={last.x + last.w - 4} y={last.y + layout.rowH / 2 - 12} width={8} height={24} rx={4} />}
     </g>
   );
 }

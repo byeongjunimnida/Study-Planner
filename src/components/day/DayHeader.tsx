@@ -23,17 +23,17 @@ export function DayHeader({ day }: { day: Day }) {
       <div className="cell-box goal">
         <span className="caption">오늘의 목표</span>
         <AutoField
-          className="num" label="목표 시간" inputMode="numeric" placeholder="0"
+          className="num" label="목표 시간" inputMode="numeric"
           value={hours ? String(hours) : ''} onSave={(v) => saveGoal(toInt(v, 24), minutes)}
         />
-        <span>H</span>
+        <span>시간</span>
         <AutoField
-          className="num" label="목표 분" inputMode="numeric" placeholder="0"
+          className="num" label="목표 분" inputMode="numeric"
           value={minutes ? String(minutes) : ''} onSave={(v) => saveGoal(hours, toInt(v, 59))}
         />
-        <span>M</span>
+        <span>분</span>
         <AutoField
-          className="goal-text" label="목표 한 줄" placeholder="목표 한 줄"
+          className="goal-text" label="목표 한 줄"
           value={day.goalText} onSave={(goalText) => void repo.updateDay(day.date, { goalText })}
         />
       </div>

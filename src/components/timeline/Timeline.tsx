@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { repo, type PlanTarget } from '../../db/repo';
 import { DEFAULT_DISTRACTION } from '../../db/seed';
-import {
-  cellAt, layoutRange, pointToTime, snapRange, type GridLayout, type GridPoint,
-} from '../../domain/cells';
+import { db } from '../../db/schema';
+import { cellAt, layoutRange, pointToTime, rowOrigin, snapRange, type GridLayout, type GridPoint } from '../../domain/cells';
 import { cellRuns, eraseCells } from '../../domain/paint';
-import { blockAt, normalizePlanRange, rangeForTask } from '../../domain/plan';
+import { blockAt, rangeForTask, resizeRange, type BlockEdge } from '../../domain/plan';
 import type { CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
 import { onPenStart } from '../../input/palm';
 import { useCategories, useCategoryMap } from '../../state/data';
@@ -14,6 +15,7 @@ import { registerDropTarget, useTaskDrag } from '../../state/taskDrag';
 import { useTools } from '../../state/tools';
 import { CategoryChips } from '../common/CategoryChips';
 import { Dialog } from '../common/Dialog';
+import { InkEraserContext } from '../paper/inkEraser';
 import { BlockPopover } from './BlockPopover';
 import { DistractionPopover } from './DistractionPopover';
 import { layoutSize } from './layouts';
@@ -23,6 +25,9 @@ const TAP_SLOP_PX = 7;
 const LONG_PRESS_MS = 500;
 /** 저장 결과가 돌아올 때까지 미리보기를 남겨 두는 최대 시간 */
 const SETTLE_MS = 400;
+/** 블록 가장자리를 잡을 수 있는 너비(종이 단위). 바로 옆에 새 블록을 그릴 수 있게 바깥쪽은 좁다. */
+const EDGE_INSIDE = 22;
+const EDGE_OUTSIDE = 8;
 
 interface Props {
   layout: GridLayout;
@@ -33,26 +38,39 @@ interface Props {
   droppable?: boolean;
 }
 
-type Preview = { kind: 'plan' | 'hl'; range: CellRange; color: string } | { kind: 'red'; range: CellRange };
+type Preview =
+  | { kind: 'plan' | 'hl'; range: CellRange; color: string; /** 조절 중이라 원래 자리는 숨길 블록 */ blockId?: string }
+  | { kind: 'red'; range: CellRange };
 
-/** 지우는 중인 것들. 화면에서 먼저 숨기고, 손을 뗄 때 한 번에 저장한다. */
+/** 지우개가 지나가며 닿은 것들. 그중 맨 위에 있는 한 종류만 지운다. */
 interface Erasing {
-  cells: Set<number>;
+  ink: boolean;
+  red: Set<number>;
+  cat: Set<number>;
   blocks: Set<string>;
+}
+type EraseKind = 'ink' | 'red' | 'cat' | 'plan' | null;
+
+function topKind(e: Erasing): EraseKind {
+  if (e.ink) return 'ink';
+  if (e.red.size) return 'red';
+  if (e.cat.size) return 'cat';
+  return e.blocks.size ? 'plan' : null;
 }
 
 interface Gesture {
-  erasing: Erasing | null;
   id: number;
   from: GridPoint;
   last: GridPoint;
   clientX: number;
   clientY: number;
-  x: number;
-  y: number;
+  startX: number;
+  startY: number;
   moved: boolean;
   draws: boolean;
   timer: number;
+  erasing: Erasing | null;
+  resize: { block: TemplateBlock; edge: BlockEdge } | null;
 }
 
 export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
@@ -60,6 +78,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const tools = useTools();
   const categories = useCategories();
   const categoryMap = useCategoryMap();
+  const inkEraser = useContext(InkEraserContext);
   const size = layoutSize(layout);
   const limit = useMemo(() => layoutRange(layout), [layout]);
   const date = target === 'template' ? null : target.date;
@@ -79,21 +98,22 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     return { x: ((clientX - r.left) / r.width) * size.width, y: ((clientY - r.top) / r.height) * size.height };
   }, [size.width, size.height]);
 
-  // 저장된 내용이 화면에 들어오면 미리보기를 치운다.
-  useLayoutEffect(() => {
-    if (!settling.current) return;
+  // ── 저장된 내용이 화면에 들어오면 미리보기를 치운다 ──
+  const stopSettling = () => {
     clearTimeout(settling.current);
     settling.current = 0;
+  };
+  const clearPreview = () => {
+    stopSettling();
     setPreview(null);
     setErasing(null);
+  };
+  useLayoutEffect(() => {
+    if (settling.current) clearPreview();
   }, [cells, blocks]);
   const settle = () => {
-    clearTimeout(settling.current);
-    settling.current = window.setTimeout(() => {
-      settling.current = 0;
-      setPreview(null);
-      setErasing(null);
-    }, SETTLE_MS);
+    stopSettling();
+    settling.current = window.setTimeout(clearPreview, SETTLE_MS);
   };
 
   const cancelGesture = useCallback(() => {
@@ -103,8 +123,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   useEffect(() => cancelGesture, [cancelGesture]);
 
   // 손바닥이 먼저 닿은 뒤 S펜을 대면 손바닥 쪽 동작은 버린다.
-  const touching = useRef(false);
-  useEffect(() => onPenStart(() => { if (touching.current) cancelGesture(); }), [cancelGesture]);
+  useEffect(() => onPenStart(() => { if (gesture.current && !gesture.current.draws) cancelGesture(); }), [cancelGesture]);
 
   // ── 할 일 끌어다 놓기 ──
   const drag = useTaskDrag();
@@ -114,7 +133,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     return cellAt(pointToTime(layout, x, y));
   }, [toPaper, layout, size.width, size.height]);
   const placeTask = useCallback((task: Task, cell: number, categoryId: string) => {
-    void record(repo.addBlock(target, rangeForTask(cell, task.estMinutes), categoryId, task.text, task.id));
+    if (date) void record(repo.addBlock({ date }, rangeForTask(cell), categoryId, task.text, task.id));
   }, [date]);
   useEffect(() => {
     if (!droppable) return;
@@ -131,34 +150,38 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     const cell = dropCell(drag.x, drag.y);
     if (cell === null) return null;
     const c = drag.task.categoryId ? categoryMap.get(drag.task.categoryId)?.color : undefined;
-    return { kind: 'plan', range: rangeForTask(cell, drag.task.estMinutes), color: c ?? 'var(--color-text-muted)' };
+    return { kind: 'plan', range: rangeForTask(cell), color: c ?? 'var(--color-text-muted)' };
   }, [droppable, drag, dropCell, categoryMap]);
 
-  // ── 지우개: 지나간 칸(블록)만 지운다 ──
-  const eraseAlong = (into: Erasing, x0: number, y0: number, x1: number, y1: number) => {
-    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8));
+  // ── 지우개 ──
+  const eraseAlong = (into: Erasing, fromX: number, fromY: number, toX: number, toY: number) => {
+    if (inkEraser?.current?.extend(fromX, fromY, toX, toY)) into.ink = true;
+    const a = toPaper(fromX, fromY);
+    const b = toPaper(toX, toY);
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8));
     const gridW = layout.cellW * 6;
     for (let i = 0; i <= steps; i++) {
-      const x = x0 + ((x1 - x0) * i) / steps;
-      const y = y0 + ((y1 - y0) * i) / steps;
+      const x = a.x + ((b.x - a.x) * i) / steps;
+      const y = a.y + ((b.y - a.y) * i) / steps;
       const inside = y >= 0 && y < size.height && layout.columns.some((c) => x >= c.x && x < c.x + gridW);
       if (!inside) continue;
       const cell = cellAt(pointToTime(layout, x, y));
-      if (tools.eraser === 'plan') {
-        const block = blockAt(blocks, cell);
-        if (block) into.blocks.add(block.id);
-      } else if (cells[cell]?.t === tools.eraser) into.cells.add(cell);
+      if (cells[cell]?.red) into.red.add(cell);
+      if (cells[cell]?.cat) into.cat.add(cell);
+      const block = blockAt(blocks, cell);
+      if (block) into.blocks.add(block.id);
     }
-    setErasing({ cells: new Set(into.cells), blocks: new Set(into.blocks) });
+    setErasing({ ink: into.ink, red: new Set(into.red), cat: new Set(into.cat), blocks: new Set(into.blocks) });
   };
-  const commitErase = ({ cells: erased, blocks: ids }: Erasing) => {
-    if (ids.size) void record(repo.removeBlocks(target, [...ids]));
-    if (erased.size && date && (tools.eraser === 'hl' || tools.eraser === 'red')) {
-      void record(repo.erase(date, [...erased], tools.eraser));
-    }
+  const commitErase = (e: Erasing) => {
+    const kind = topKind(e);
+    if (kind === 'ink') inkEraser?.current?.commit();
+    else if (kind === 'plan') void record(repo.removeBlocks(target, [...e.blocks]));
+    else if (kind && date) void record(repo.erase(date, [...e[kind]], kind));
     settle();
   };
 
+  // ── 빨간 펜 ──
   const commitRed = (range: CellRange, item: string) => {
     if (date) void record(repo.markRed(date, range, item));
     settle();
@@ -168,10 +191,37 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   pendingRed.current = redChoice ? () => commitRed(redChoice.range, DEFAULT_DISTRACTION) : null;
   useEffect(() => () => pendingRed.current?.(), []);
 
-  const previewFor = (range: CellRange): Preview | null => {
+  // ── 계획 펜 ──
+  const drawPlan = async (range: CellRange, categoryId: string) => {
+    const task = target !== 'template' && tools.taskId ? await db.tasks.get(tools.taskId) : undefined;
+    return repo.addBlock(target, range, categoryId, task?.text ?? '', task?.id ?? null);
+  };
+  /** 점이 블록 가장자리에 있으면 어느 블록의 어느 쪽인지 */
+  const edgeAt = (x: number, y: number): Gesture['resize'] => {
+    const near = (cellHour: number, edgeCell: number) => {
+      const o = rowOrigin(layout, cellHour);
+      if (!o || y < o.y || y >= o.y + layout.rowH) return null;
+      return x - (o.x + (edgeCell - cellHour * 6) * layout.cellW);
+    };
+    for (const block of blocks) {
+      const s = near(Math.floor(block.start / 6), block.start);
+      if (s !== null && s >= -EDGE_OUTSIDE && s <= EDGE_INSIDE) return { block, edge: 'start' };
+      const e = near(Math.floor((block.end - 1) / 6), block.end);
+      if (e !== null && e >= -EDGE_INSIDE && e <= EDGE_OUTSIDE) return { block, edge: 'end' };
+    }
+    return null;
+  };
+
+  const previewFor = (g: Gesture): Preview | null => {
+    if (g.resize) {
+      const { block, edge } = g.resize;
+      const range = resizeRange(block, edge, Math.round(g.last.pos));
+      return { kind: 'plan', range, color: categoryMap.get(block.categoryId)?.color ?? 'transparent', blockId: block.id };
+    }
+    const range = snapRange(g.from, g.last, limit);
     if (tools.tool === 'red') return { kind: 'red', range };
     if (!equipped) return null;
-    if (tools.tool === 'plan') return { kind: 'plan', range: normalizePlanRange(range), color: equipped.color };
+    if (tools.tool === 'plan') return { kind: 'plan', range, color: equipped.color };
     if (tools.tool === 'highlight') return { kind: 'hl', range, color: equipped.color };
     return null;
   };
@@ -181,18 +231,17 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     const { x, y } = toPaper(e.clientX, e.clientY);
     const from = pointToTime(layout, x, y);
     e.currentTarget.setPointerCapture(e.pointerId);
-    touching.current = e.pointerType === 'touch';
+    const draws = e.pointerType !== 'touch';
     const g: Gesture = {
-      id: e.pointerId, from, last: from, clientX: e.clientX, clientY: e.clientY, x, y,
-      moved: false, draws: e.pointerType !== 'touch', timer: 0, erasing: null,
+      id: e.pointerId, from, last: from, clientX: e.clientX, clientY: e.clientY, startX: e.clientX, startY: e.clientY,
+      moved: false, draws, timer: 0, erasing: null, resize: draws && tools.tool === 'plan' ? edgeAt(x, y) : null,
     };
     gesture.current = g;
 
-    if (g.draws && tools.tool === 'eraser') {
-      clearTimeout(settling.current);
-      settling.current = 0;
-      g.erasing = { cells: new Set(), blocks: new Set() };
-      eraseAlong(g.erasing, x, y, x, y);
+    if (draws && tools.tool === 'eraser') {
+      stopSettling();
+      g.erasing = { ink: false, red: new Set(), cat: new Set(), blocks: new Set() };
+      eraseAlong(g.erasing, e.clientX, e.clientY, e.clientX, e.clientY);
     }
     if (tools.tool === 'highlight' && date) {
       const block = blockAt(blocks, cellAt(from));
@@ -210,24 +259,20 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     const g = gesture.current;
     if (!g || g.id !== e.pointerId) return;
     if (!g.moved) {
-      if (Math.hypot(e.clientX - g.clientX, e.clientY - g.clientY) < TAP_SLOP_PX) return;
+      if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) < TAP_SLOP_PX) return;
       g.moved = true;
       clearTimeout(g.timer);
     }
     if (!g.draws) return;
-    const { x, y } = toPaper(e.clientX, e.clientY);
-    if (g.erasing) eraseAlong(g.erasing, g.x, g.y, x, y);
-    else if (tools.tool === 'eraser') return;
+    if (g.erasing) eraseAlong(g.erasing, g.clientX, g.clientY, e.clientX, e.clientY);
     else {
+      const { x, y } = toPaper(e.clientX, e.clientY);
       g.last = pointToTime(layout, x, y, g.last);
-      if (settling.current) {
-        clearTimeout(settling.current);
-        settling.current = 0;
-      }
-      setPreview(previewFor(snapRange(g.from, g.last, limit)));
+      stopSettling();
+      setPreview(previewFor(g));
     }
-    g.x = x;
-    g.y = y;
+    g.clientX = e.clientX;
+    g.clientY = e.clientY;
   };
 
   const onPointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -239,19 +284,19 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       return;
     }
     if (!g.moved) {
-      const block = blockAt(blocks, cellAt(g.from));
+      const block = g.resize?.block ?? blockAt(blocks, cellAt(g.from));
       if (block) setOpenBlock({ id: block.id, x: e.clientX, y: e.clientY });
       return;
     }
-    if (!g.draws) return;
-    const p = previewFor(snapRange(g.from, g.last, limit));
+    const p = g.draws ? previewFor(g) : null;
     if (!p) return;
     setPreview(p);
     if (p.kind === 'red') {
       setRedChoice({ range: p.range, x: e.clientX, y: e.clientY });
       return;
     }
-    if (p.kind === 'plan') void record(repo.addBlock(target, p.range, equipped!.id));
+    if (g.resize) void record(repo.resizeBlock(target, g.resize.block.id, g.resize.edge, Math.round(g.last.pos)));
+    else if (p.kind === 'plan') void record(drawPlan(p.range, equipped!.id));
     else if (date) void record(repo.highlight(date, p.range, equipped!.id));
     settle();
   };
@@ -260,18 +305,22 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     const g = gesture.current;
     cancelGesture();
     if (g?.erasing) commitErase(g.erasing);
-    setPreview(null);
+    else setPreview(null);
   };
 
-  const runs = useMemo(() => {
-    const kind = erasing?.cells.size ? cells[[...erasing.cells][0]!]?.t : undefined;
-    return cellRuns(kind ? eraseCells(cells, erasing!.cells, kind) : cells, limit);
-  }, [cells, limit, erasing]);
-  const shownBlocks = useMemo(
-    () => (erasing?.blocks.size ? blocks.filter((b) => !erasing.blocks.has(b.id)) : blocks),
-    [blocks, erasing],
+  const kind = erasing && topKind(erasing);
+  const shownCells = useMemo(
+    () => (erasing && (kind === 'red' || kind === 'cat') ? eraseCells(cells, erasing[kind], kind) : cells),
+    [cells, erasing, kind],
   );
+  const highlights = useMemo(() => cellRuns(shownCells, limit, 'cat'), [shownCells, limit]);
+  const reds = useMemo(() => cellRuns(shownCells, limit, 'red'), [shownCells, limit]);
   const shown = preview ?? dragPreview;
+  const resizing = preview?.kind === 'plan' ? preview.blockId : undefined;
+  const shownBlocks = useMemo(
+    () => blocks.filter((b) => b.id !== resizing && !(kind === 'plan' && erasing!.blocks.has(b.id))),
+    [blocks, erasing, kind, resizing],
+  );
   const opened = openBlock && blocks.find((b) => b.id === openBlock.id);
 
   return (
@@ -288,22 +337,20 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
         onPointerCancel={onPointerCancel}
       >
         <GridLines layout={layout} />
-        {runs.map(({ start, end, cell }) =>
-          cell.t === 'hl' ? (
-            <HighlightRun key={start} layout={layout} range={{ start, end }} color={categoryMap.get(cell.cat)?.color ?? 'transparent'} />
-          ) : (
-            <RedRun key={start} layout={layout} range={{ start, end }} />
-          ),
-        )}
-        {shownBlocks.map((b) => (
-          <Bracket key={b.id} layout={layout} range={b} limit={limit} color={categoryMap.get(b.categoryId)?.color ?? 'transparent'} />
+        {highlights.map((r) => (
+          <HighlightRun key={r.start} layout={layout} range={r} color={categoryMap.get(r.value)?.color ?? 'transparent'} />
         ))}
-        {shown && (
-          <g className="preview">
-            {shown.kind === 'plan' && <Bracket layout={layout} range={shown.range} limit={limit} color={shown.color} filled />}
-            {shown.kind === 'hl' && <HighlightRun layout={layout} range={shown.range} color={shown.color} />}
-            {shown.kind === 'red' && <RedRun layout={layout} range={shown.range} />}
-          </g>
+        {shown?.kind === 'hl' && <g className="preview"><HighlightRun layout={layout} range={shown.range} color={shown.color} /></g>}
+        {reds.map((r) => <RedRun key={r.start} layout={layout} range={r} />)}
+        {shown?.kind === 'red' && <g className="preview"><RedRun layout={layout} range={shown.range} /></g>}
+        {shownBlocks.map((b) => (
+          <Bracket
+            key={b.id} layout={layout} range={b} limit={limit} handles={tools.tool === 'plan'}
+            color={categoryMap.get(b.categoryId)?.color ?? 'transparent'}
+          />
+        ))}
+        {shown?.kind === 'plan' && (
+          <g className="preview"><Bracket layout={layout} range={shown.range} limit={limit} color={shown.color} filled /></g>
         )}
         <Labels layout={layout} blocks={shownBlocks} limit={limit} />
       </svg>
@@ -329,7 +376,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
         />
       )}
       {needCategory && (
-        <Dialog title="과목을 먼저 골라주세요" onClose={() => setNeedCategory(null)}>
+        <Dialog title="카테고리를 먼저 골라주세요" onClose={() => setNeedCategory(null)}>
           <CategoryChips
             categories={categories}
             selected={null}

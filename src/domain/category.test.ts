@@ -21,8 +21,8 @@ const data = (): CategoryData => ({
     { date: '2026-12-17', cells: paintHighlight({}, r(0, 36), 'sleep') },
   ],
   tasks: [
-    { id: 't1', date: '2026-12-15', order: 0, text: '독해', categoryId: 'eng', estMinutes: 30, status: 'done', carried: false },
-    { id: 't2', date: '2026-12-15', order: 1, text: 'DP', categoryId: 'algo', estMinutes: 30, status: 'none', carried: false },
+    { id: 't1', date: '2026-12-15', order: 0, text: '독해', categoryId: 'eng', status: 'done', carried: false },
+    { id: 't2', date: '2026-12-15', order: 1, text: 'DP', categoryId: 'algo', status: 'none', carried: false },
   ],
 });
 

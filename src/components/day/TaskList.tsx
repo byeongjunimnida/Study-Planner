@@ -9,13 +9,14 @@ import { usePenScrollGuard } from '../../input/usePenScrollGuard';
 import { useCategories, useCategoryMap, useTasks } from '../../state/data';
 import { record } from '../../state/history';
 import { cancelTaskDrag, dropTask, moveTaskDrag } from '../../state/taskDrag';
-import { setTools, useTools } from '../../state/tools';
+import { equip, useTools } from '../../state/tools';
 import { CategoryChips } from '../common/CategoryChips';
 import { Dialog } from '../common/Dialog';
+import { PlusIcon } from '../common/Icons';
 import { Popover } from '../common/Popover';
 import { LAST_CATEGORY, TaskEditor } from './TaskEditor';
 
-const ROWS = 9;
+const ROWS = 8;
 const TAP_SLOP_PX = 7;
 const LONG_PRESS_MS = 500;
 const MARK: Record<TaskStatus, string> = { none: '', done: '✓', partial: '△', failed: '✗' };
@@ -58,12 +59,10 @@ export function TaskList({ date }: { date: DateKey }) {
   useEffect(() => cancel, []);
   useEffect(() => onPenStart(() => { if (gesture.current?.touch) cancel(); }), []);
 
-  const equip = (categoryId: string) => setTools({ tool: 'highlight', categoryId });
-
   const tap = (task: Task | null, part: Part) => {
     if (!task) setEditing({ task: null });
     else if (part === 'check') void repo.updateTask(task.id, { status: nextStatus(task.status) });
-    else if (task.categoryId) equip(task.categoryId);
+    else if (task.categoryId) equip(task.categoryId, task.id);
     else setPicking(task);
   };
 
@@ -110,6 +109,7 @@ export function TaskList({ date }: { date: DateKey }) {
 
   const fallback = categories.find((c) => c.kind === 'study')?.id ?? null;
   const defaultCategory = lastCategory && categoryMap.has(lastCategory) ? lastCategory : fallback;
+  const usesColor = tools.tool === 'highlight' || tools.tool === 'plan';
   const blanks = Math.max(1, ROWS - tasks.length);
 
   return (
@@ -117,7 +117,6 @@ export function TaskList({ date }: { date: DateKey }) {
       <div className="section-head task-grid">
         <span />
         <span>할 일</span>
-        <span>예상(분)</span>
         <span>확인</span>
       </div>
       <div
@@ -130,7 +129,7 @@ export function TaskList({ date }: { date: DateKey }) {
       >
         {tasks.map((t) => {
           const c = t.categoryId ? categoryMap.get(t.categoryId) : undefined;
-          const equipped = tools.tool === 'highlight' && !!c && tools.categoryId === c.id;
+          const equipped = usesColor && !!c && tools.taskId === t.id;
           return (
             <div key={t.id} data-row={t.id} className={`task-row task-grid ${equipped ? 'equipped' : ''}`}>
               <span data-part="dot" className="dot-cell">
@@ -140,7 +139,6 @@ export function TaskList({ date }: { date: DateKey }) {
                 <span className="clip">{t.text}</span>
                 {t.carried && <span className="carried">→ 넘김</span>}
               </span>
-              <span className="est">{t.estMinutes ?? ''}</span>
               <span data-part="check" className={`check ${t.status}`} role="button" aria-label={`확인: ${STATUS_NAME[t.status]}`}>
                 {MARK[t.status]}
               </span>
@@ -150,10 +148,21 @@ export function TaskList({ date }: { date: DateKey }) {
         {Array.from({ length: blanks }, (_, i) => (
           <div key={`blank-${i}`} data-row="" className="task-row task-grid blank">
             <span />
-            <span className="task-text">{i === 0 && '+ 할 일 추가'}</span>
-            <span />
+            <span className="task-text">{i === 0 && <><PlusIcon />할 일 추가</>}</span>
             <span className="check" />
           </div>
+        ))}
+      </div>
+
+      {/* 할 일이 아닌 시간(수면·여가·생활)을 칠할 때 쓰는 색 */}
+      <div className="base-palette">
+        {categories.filter((c) => c.kind !== 'study').map((c) => (
+          <button
+            key={c.id} type="button" aria-pressed={usesColor && !tools.taskId && tools.categoryId === c.id}
+            onClick={() => equip(c.id)}
+          >
+            <span className="dot" style={{ background: c.color }} />{c.name}
+          </button>
         ))}
       </div>
 
@@ -175,12 +184,12 @@ export function TaskList({ date }: { date: DateKey }) {
         />
       )}
       {picking && (
-        <Dialog title="과목을 골라주세요" onClose={() => setPicking(null)}>
+        <Dialog title="카테고리를 골라주세요" onClose={() => setPicking(null)}>
           <CategoryChips
             categories={categories} selected={null}
             onSelect={(id) => {
               void repo.updateTask(picking.id, { categoryId: id });
-              equip(id);
+              equip(id, picking.id);
               setPicking(null);
             }}
           />

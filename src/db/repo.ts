@@ -1,10 +1,10 @@
 import { removeCategory } from '../domain/category';
 import { addDays } from '../domain/date';
 import { eraseCells, paintHighlight, paintRed, sameCell } from '../domain/paint';
-import { insertBlock } from '../domain/plan';
+import { insertBlock, resizeRange, type BlockEdge } from '../domain/plan';
 import { carryToNextDay, nextOrder } from '../domain/tasks';
 import { instantiateTemplate } from '../domain/template';
-import type { Category, Cell, CellMap, CellRange, DateKey, Day, PlanBlock, Stroke, Task, TemplateBlock } from '../domain/types';
+import type { Category, CellLayer, CellMap, CellRange, DateKey, Day, PlanBlock, Stroke, Task, TemplateBlock } from '../domain/types';
 import { commit, diffRows, enqueue, type Change } from './changes';
 import { newId } from './id';
 import { db as appDb, type PlannerDB } from './schema';
@@ -57,7 +57,7 @@ export function createRepo(db: PlannerDB) {
     updateDay: (date: DateKey, patch: Partial<Omit<Day, 'date'>>) => db.days.update(date, patch),
 
     // ── 할 일 ──
-    addTask(date: DateKey, fields: Pick<Task, 'text' | 'categoryId' | 'estMinutes'>): Promise<void> {
+    addTask(date: DateKey, fields: Pick<Task, 'text' | 'categoryId'>): Promise<void> {
       return enqueue(() =>
         db.transaction('rw', db.tasks, async () => {
           const order = nextOrder(await db.tasks.where('date').equals(date).toArray());
@@ -97,6 +97,16 @@ export function createRepo(db: PlannerDB) {
         blocks.map((b) => (b.id === id && b.label !== label ? { ...b, label } : b)),
       );
     },
+    /** 블록의 앞이나 뒤 가장자리를 옮긴다. 옆 블록은 겹친 부분만 잘린다. */
+    resizeBlock(target: PlanTarget, id: string, edge: BlockEdge, cell: number) {
+      return changeBlocks(target, (blocks) => {
+        const block = blocks.find((b) => b.id === id);
+        if (!block) return blocks;
+        const range = resizeRange(block, edge, cell);
+        if (range.start === block.start && range.end === block.end) return blocks;
+        return insertBlock(blocks.filter((b) => b.id !== id), { ...block, ...range }, newId);
+      });
+    },
     removeBlocks(target: PlanTarget, ids: string[]) {
       return changeBlocks(target, (blocks) => blocks.filter((b) => !ids.includes(b.id)));
     },
@@ -106,7 +116,7 @@ export function createRepo(db: PlannerDB) {
     highlight: (date: DateKey, range: CellRange, categoryId: string) =>
       changeCells(date, (c) => paintHighlight(c, range, categoryId)),
     markRed: (date: DateKey, range: CellRange, item: string) => changeCells(date, (c) => paintRed(c, range, item)),
-    erase: (date: DateKey, targets: number[], kind: Cell['t']) => changeCells(date, (c) => eraseCells(c, targets, kind)),
+    erase: (date: DateKey, targets: number[], layer: CellLayer) => changeCells(date, (c) => eraseCells(c, targets, layer)),
     cellsOf,
 
     // ── 일반 펜 ──

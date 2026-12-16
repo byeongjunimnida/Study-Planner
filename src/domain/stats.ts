@@ -26,13 +26,14 @@ export function daySummary(cells: CellMap, categories: Category[]): Summary {
   const s = emptySummary();
   for (let i = 0; i < CELLS_PER_DAY; i++) {
     const cell = cells[i];
-    if (cell?.t === 'red') {
+    // 형광펜 위에 딴짓이 겹치면 딴짓으로만 센다.
+    if (cell?.red) {
       s.distraction += CELL_MINUTES;
-      s.byDistraction[cell.item] = (s.byDistraction[cell.item] ?? 0) + CELL_MINUTES;
+      s.byDistraction[cell.red] = (s.byDistraction[cell.red] ?? 0) + CELL_MINUTES;
       continue;
     }
-    const kind = cell && kinds.get(cell.cat);
-    if (!cell || !kind) {
+    const kind = cell?.cat ? kinds.get(cell.cat) : undefined;
+    if (!cell?.cat || !kind) {
       s.unrecorded += CELL_MINUTES;
       continue;
     }
@@ -61,33 +62,24 @@ export function sumSummaries(list: Summary[]): Summary {
   return total;
 }
 
-export type RatioKey = CategoryKind | 'distraction' | 'unrecorded';
+export type RatioKey = 'study' | 'sleep' | 'leisure' | 'distraction';
 
-/** 24시간 비율 막대의 조각. 합계는 항상 24시간. */
+/** 비율 막대의 조각. 칠한 공부·수면·여가·딴짓 시간의 합을 전체로 본다. */
 export function ratioBar(s: Summary): { key: RatioKey; minutes: number }[] {
-  const order: RatioKey[] = ['study', 'sleep', 'leisure', 'distraction', 'misc', 'unrecorded'];
+  const order: RatioKey[] = ['study', 'sleep', 'leisure', 'distraction'];
   return order.map((key) => ({ key, minutes: s[key] })).filter((p) => p.minutes > 0);
 }
 
-/** 확장 시간대(00:00~06:00)에 기록된 시간(분). 계획 블록은 세지 않는다. */
-export function extendedRecorded(cells: CellMap): number {
-  let n = 0;
-  for (let i = 0; i < EXTENDED_END; i++) if (cells[i]) n++;
-  return n * CELL_MINUTES;
+/** 확장 시간대(00:00~06:00)에 칠한 기록이 있는지. 계획 블록은 세지 않는다. */
+export function hasExtendedRecord(cells: CellMap): boolean {
+  for (let i = 0; i < EXTENDED_END; i++) if (cells[i]) return true;
+  return false;
 }
 
-/** 390 → '6H 30M', 180 → '3H', 0 → '0M' */
+/** 390 → '6시간 30분', 180 → '3시간', 0 → '0분' */
 export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (h && m) return `${h}H ${m}M`;
-  return h ? `${h}H` : `${m}M`;
-}
-
-/** 안내 문구용: 390 → '6시간 30분' */
-export function formatDurationKo(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
   if (h && m) return `${h}시간 ${m}분`;
-  return m ? `${m}분` : `${h}시간`;
+  return h ? `${h}시간` : `${m}분`;
 }

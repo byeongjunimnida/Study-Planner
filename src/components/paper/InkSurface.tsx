@@ -4,8 +4,9 @@ import { strokeHit } from '../../domain/ink';
 import type { PenWidth, Stroke } from '../../domain/types';
 import { useStrokes } from '../../state/data';
 import { record } from '../../state/history';
-import { getTools, isInkTool, useTools } from '../../state/tools';
+import { getTools, useTools } from '../../state/tools';
 import { color, penWidth } from '../../styles/tokens';
+import { InkEraserContext, type InkEraser } from './inkEraser';
 
 const ERASER_RADIUS = 12;
 /** 저장 결과가 화면 데이터로 돌아올 때까지 임시 그림을 남겨 두는 시간 */
@@ -26,14 +27,17 @@ interface Props {
 }
 
 /**
- * 일반 펜 레이어. 일반 펜(또는 일반 펜 지우개)일 때 S펜 입력을 안쪽 요소보다 먼저 가로챈다.
+ * 일반 펜 레이어. 일반 펜이나 지우개일 때 S펜 입력을 안쪽 요소보다 먼저 가로챈다.
+ * 단, 버튼은 그대로 눌리고, 시간표 위의 지우개는 시간표가 맡는다(칠한 것과 함께 지우므로).
  * 손가락 입력은 그대로 안쪽으로 보낸다.
  */
 export function InkSurface({ surface, width, height, scale, children }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useStrokes(surface);
-  const inkMode = isInkTool(useTools());
+  const { tool } = useTools();
+  const inkMode = tool === 'pen' || tool === 'eraser';
+  const eraser = useRef<InkEraser | null>(null);
 
   const strokesRef = useRef<Stroke[]>(strokes);
   const drafts = useRef<Draft[]>([]);
@@ -63,19 +67,63 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
 
   useEffect(() => {
     const el = root.current!;
-    let active: { id: number; draft: Draft | null; erased: Set<string>; x: number; y: number } | null = null;
+    let active: { id: number; draft: Draft | null; x: number; y: number } | null = null;
+    let erased = new Set<string>();
     let penTouch = false;
 
-    const takes = (e: PointerEvent) => e.pointerType !== 'touch' && isInkTool(getTools());
-    const toPaper = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      return { x: ((e.clientX - r.left) / r.width) * width, y: ((e.clientY - r.top) / r.height) * height };
+    const takes = (e: Event) => {
+      const { tool: current } = getTools();
+      if (current !== 'pen' && current !== 'eraser') return false;
+      const target = e.target as Element;
+      return !target.closest('button') && !(current === 'eraser' && target.closest('.timeline'));
     };
+    const at = (clientX: number, clientY: number) => {
+      const r = el.getBoundingClientRect();
+      return { x: ((clientX - r.left) / r.width) * width, y: ((clientY - r.top) / r.height) * height };
+    };
+    const toPaper = (e: PointerEvent) => at(e.clientX, e.clientY);
     const swallow = (e: Event) => {
       e.stopPropagation();
       if (e.cancelable) e.preventDefault();
     };
     const round = (n: number, d: number) => Math.round(n * d) / d;
+
+    const eraseLine = (x0: number, y0: number, x1: number, y1: number) => {
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / ERASER_RADIUS));
+      for (let i = 0; i <= steps; i++) {
+        const px = x0 + ((x1 - x0) * i) / steps;
+        const py = y0 + ((y1 - y0) * i) / steps;
+        for (const s of strokesRef.current) {
+          if (!hidden.current.has(s.id) && strokeHit(s.points, px, py, ERASER_RADIUS)) {
+            hidden.current.add(s.id);
+            erased.add(s.id);
+          }
+        }
+      }
+    };
+    const settle = (done: () => void) =>
+      setTimeout(() => {
+        done();
+        redraw.current();
+      }, SETTLE_MS);
+    const commitErase = () => {
+      if (!erased.size) return;
+      const ids = erased;
+      erased = new Set();
+      void record(repo.removeStrokes([...ids])).finally(() =>
+        settle(() => { for (const id of ids) hidden.current.delete(id); }),
+      );
+    };
+    eraser.current = {
+      extend(x0, y0, x1, y1) {
+        const a = at(x0, y0);
+        const b = at(x1, y1);
+        eraseLine(a.x, a.y, b.x, b.y);
+        redraw.current();
+        return erased.size > 0;
+      },
+      commit: commitErase,
+    };
 
     const extend = (e: PointerEvent) => {
       if (!active) return;
@@ -83,17 +131,7 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
       if (active.draft) {
         active.draft.points.push(round(x, 10), round(y, 10), round(e.pressure || 0.5, 100));
       } else {
-        const steps = Math.max(1, Math.ceil(Math.hypot(x - active.x, y - active.y) / ERASER_RADIUS));
-        for (let i = 1; i <= steps; i++) {
-          const px = active.x + ((x - active.x) * i) / steps;
-          const py = active.y + ((y - active.y) * i) / steps;
-          for (const s of strokesRef.current) {
-            if (!hidden.current.has(s.id) && strokeHit(s.points, px, py, ERASER_RADIUS)) {
-              hidden.current.add(s.id);
-              active.erased.add(s.id);
-            }
-          }
-        }
+        eraseLine(active.x, active.y, x, y);
       }
       active.x = x;
       active.y = y;
@@ -101,7 +139,7 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
 
     const down = (e: PointerEvent) => {
       penTouch = false;
-      if (!takes(e)) return;
+      if (e.pointerType === 'touch' || !takes(e)) return;
       swallow(e);
       penTouch = true;
       if (active || e.button !== 0) return;
@@ -110,7 +148,7 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
       const tools = getTools();
       const draft = tools.tool === 'pen' ? { points: [], width: tools.width, color: color.ink } : null;
       if (draft) drafts.current.push(draft);
-      active = { id: e.pointerId, draft, erased: new Set(), ...toPaper(e) };
+      active = { id: e.pointerId, draft, ...toPaper(e) };
       extend(e);
       redraw.current();
     };
@@ -124,27 +162,18 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
     const up = (e: PointerEvent) => {
       if (active?.id !== e.pointerId) return;
       swallow(e);
-      const { draft, erased } = active;
+      const { draft } = active;
       active = null;
-      const settle = (done: () => void) =>
-        setTimeout(() => {
-          done();
-          redraw.current();
-        }, SETTLE_MS);
       if (draft) {
         void record(repo.addStroke({ surface, ...draft })).finally(() =>
           settle(() => { drafts.current = drafts.current.filter((d) => d !== draft); }),
         );
-      } else if (erased.size) {
-        void record(repo.removeStrokes([...erased])).finally(() =>
-          settle(() => { for (const id of erased) hidden.current.delete(id); }),
-        );
-      }
+      } else commitErase();
     };
     // 펜이 만든 터치·마우스·클릭 이벤트가 입력칸이나 할 일에 닿지 않게 한다.
     const touch = (e: TouchEvent) => { if (penTouch) swallow(e); };
     const mouse = (e: MouseEvent) => { if (penTouch) swallow(e); };
-    const click = (e: MouseEvent) => { if ((e as PointerEvent).pointerType !== 'touch' && isInkTool(getTools())) swallow(e); };
+    const click = (e: MouseEvent) => { if ((e as PointerEvent).pointerType !== 'touch' && takes(e)) swallow(e); };
 
     const opts = { capture: true, passive: false } as const;
     el.addEventListener('pointerdown', down, opts);
@@ -167,7 +196,7 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
 
   return (
     <div ref={root} className={`ink-surface ${inkMode ? 'ink-mode' : ''}`} style={{ width, height }}>
-      {children}
+      <InkEraserContext value={eraser}>{children}</InkEraserContext>
       <canvas ref={canvas} className="ink-canvas" style={{ width, height }} />
     </div>
   );

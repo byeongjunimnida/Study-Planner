@@ -4,7 +4,7 @@ import type { Task } from './types';
 
 const task = (over: Partial<Task> = {}): Task => ({
   id: 't', date: '2026-12-31', order: 0, text: '독해(23p)', categoryId: 'eng',
-  estMinutes: 60, status: 'partial', carried: false, ...over,
+  status: 'partial', carried: false, ...over,
 });
 
 it('확인 칸은 ✓ → △ → ✗ → 빈칸 순서로 돈다', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from './date';
-import { paintHighlight, paintRed } from './paint';
-import { daySummary, extendedRecorded, formatDuration, formatDurationKo, ratioBar, sumSummaries } from './stats';
+import { eraseCells, paintHighlight, paintRed } from './paint';
+import { daySummary, formatDuration, hasExtendedRecord, ratioBar, sumSummaries } from './stats';
 import type { Category, CellMap } from './types';
 
 const cats: Category[] = [
@@ -12,7 +12,6 @@ const cats: Category[] = [
   { id: 'algo', kind: 'study', name: '알고리즘', color: '', order: 4 },
 ];
 const r = (start: number, end: number) => ({ start, end });
-const total = (m: CellMap) => ratioBar(daySummary(m, cats)).reduce((s, p) => s + p.minutes, 0);
 
 describe('하루 집계', () => {
   it('공부 과목을 모두 더한다', () => {
@@ -37,9 +36,15 @@ describe('하루 집계', () => {
     expect(s.distraction).toBe(40);
     expect(s.byDistraction).toEqual({ game: 30, web: 10 });
   });
-  it('막대 합계는 항상 24시간', () => {
-    expect(total({})).toBe(1440);
-    expect(total(paintRed(paintHighlight({}, r(0, 144), 'sleep'), r(50, 60), 'game'))).toBe(1440);
+  it('형광펜 위에 딴짓이 겹치면 딴짓으로만 세고, 빨간 펜을 지우면 공부로 돌아온다', () => {
+    const c = paintRed(paintHighlight({}, r(60, 66), 'eng'), r(63, 66), 'game');
+    expect(daySummary(c, cats)).toMatchObject({ study: 30, distraction: 30, unrecorded: 1380 });
+    expect(daySummary(eraseCells(c, [63, 64, 65], 'red'), cats)).toMatchObject({ study: 60, distraction: 0 });
+  });
+  it('막대는 칠한 공부·수면·여가·딴짓만으로 비율을 잡는다', () => {
+    expect(ratioBar(daySummary({}, cats))).toEqual([]);
+    const c = paintRed(paintHighlight(paintHighlight({}, r(60, 66), 'eng'), r(70, 80), 'misc'), r(80, 83), 'game');
+    expect(ratioBar(daySummary(c, cats))).toEqual([{ key: 'study', minutes: 60 }, { key: 'distraction', minutes: 30 }]);
   });
 });
 
@@ -75,13 +80,12 @@ describe('수면은 자정에서 나눈다', () => {
   });
 });
 
-it('확장 시간대 기록 시간', () => {
-  const c = paintRed(paintHighlight({}, r(0, 15), 'sleep'), r(35, 40), 'game');
-  expect(extendedRecorded(c)).toBe(160);
-  expect(extendedRecorded({})).toBe(0);
+it('확장 시간대에 기록이 있는지', () => {
+  expect(hasExtendedRecord({})).toBe(false);
+  expect(hasExtendedRecord(paintHighlight({}, r(36, 40), 'sleep'))).toBe(false);
+  expect(hasExtendedRecord(paintRed({}, r(35, 36), 'game'))).toBe(true);
 });
 
 it('시간 표시', () => {
-  expect([390, 0, 180, 50].map(formatDuration)).toEqual(['6H 30M', '0M', '3H', '50M']);
-  expect([390, 0, 180, 50].map(formatDurationKo)).toEqual(['6시간 30분', '0시간', '3시간', '50분']);
+  expect([390, 0, 180, 50].map(formatDuration)).toEqual(['6시간 30분', '0분', '3시간', '50분']);
 });

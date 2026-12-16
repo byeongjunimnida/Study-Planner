@@ -34,7 +34,6 @@ export interface Task {
   order: number;
   text: string;
   categoryId: string | null;
-  estMinutes: number | null;
   status: TaskStatus;
   /** 다음날로 넘긴 할 일인지 */
   carried: boolean;
@@ -58,8 +57,15 @@ export interface PlanBlock extends TemplateBlock {
   taskId: string | null;
 }
 
-/** 한 칸에는 형광펜과 빨간 펜 중 하나만 들어간다. */
-export type Cell = { t: 'hl'; cat: string } | { t: 'red'; item: string };
+/** 한 칸. 형광펜 색은 하나만 들어가고, 빨간 펜(딴짓)은 그 위에 겹칠 수 있다. */
+export interface Cell {
+  /** 형광펜 카테고리 */
+  cat?: string;
+  /** 빨간 펜 딴짓 항목 */
+  red?: string;
+}
+/** 칸에 그려지는 두 층 */
+export type CellLayer = keyof Cell;
 export type CellMap = Record<number, Cell>;
 
 export interface DayCells {

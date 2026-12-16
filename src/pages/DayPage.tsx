@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { DaySheet } from '../components/day/DaySheet';
 import { DragGhost } from '../components/day/DragGhost';
+import { GearIcon, NextIcon, PrevIcon } from '../components/common/Icons';
 import { Stage } from '../components/paper/Stage';
 import { ExtendedPopup } from '../components/timeline/ExtendedPopup';
 import { Toolbar } from '../components/toolbar/Toolbar';
@@ -10,6 +11,7 @@ import { addDays, isDateKey } from '../domain/date';
 import type { DateKey } from '../domain/types';
 import { useDay } from '../state/data';
 import { clearHistory } from '../state/history';
+import { setTools } from '../state/tools';
 import { getToday, useToday } from '../state/today';
 import { paper } from '../styles/tokens';
 
@@ -27,7 +29,10 @@ function DayView({ date }: { date: DateKey }) {
 
   useEffect(() => {
     void repo.ensureDay(date);
-    return clearHistory;
+    return () => {
+      clearHistory();
+      setTools({ taskId: null });
+    };
   }, [date]);
 
   const openExtended = (d: DateKey) => {
@@ -40,13 +45,13 @@ function DayView({ date }: { date: DateKey }) {
     <div className="screen">
       <Toolbar
         left={
-          <div className="tool-group">
-            <button type="button" aria-label="이전 날" onClick={() => go(addDays(date, -1))}>‹</button>
+          <div className="button-group">
+            <button type="button" className="icon-button" aria-label="이전 날" onClick={() => go(addDays(date, -1))}><PrevIcon /></button>
             <button type="button" aria-pressed={date === today} onClick={() => go(getToday())}>오늘</button>
-            <button type="button" aria-label="다음 날" onClick={() => go(addDays(date, 1))}>›</button>
+            <button type="button" className="icon-button" aria-label="다음 날" onClick={() => go(addDays(date, 1))}><NextIcon /></button>
           </div>
         }
-        right={<Link className="button" to="/settings">설정</Link>}
+        right={<Link className="button icon-button" aria-label="설정" to="/settings"><GearIcon /></Link>}
       />
       <div className="workspace">
         <Stage width={paper.width} height={paper.height}>
