@@ -11,6 +11,7 @@ import { InkSurface } from '../paper/InkSurface';
 import { MAIN_LAYOUT } from '../timeline/layouts';
 import { Timeline } from '../timeline/Timeline';
 import { DayHeader } from './DayHeader';
+import { ImportButton } from './ImportButton';
 import { Stats } from './Stats';
 import { TaskList } from './TaskList';
 
@@ -60,6 +61,7 @@ export function DaySheet({ day, scale, onOpenExtended }: Props) {
             </button>
           </div>
           <Timeline layout={MAIN_LAYOUT} target={{ date }} blocks={blocks} cells={cells} droppable />
+          <ImportButton date={date} />
         </section>
       </div>
     </InkSurface>
