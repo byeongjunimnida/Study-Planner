@@ -192,6 +192,24 @@ describe('2단계 저장', () => {
   });
 });
 
+describe('정산', () => {
+  it('글과 정산한 시각이 서로 지우지 않고, 처음 정산한 시각이 남는다', async () => {
+    await repo.saveSettlement('m:2026-11', { praise: '잘함' });
+    expect((await db.settlements.get('m:2026-11'))?.completedAt).toBeNull();
+    await repo.completeSettlement('m:2026-11');
+    const at = (await db.settlements.get('m:2026-11'))!.completedAt;
+    expect(at).toBeTypeOf('number');
+    await repo.saveSettlement('m:2026-11', { scold: '딴짓' });
+    await repo.completeSettlement('m:2026-11');
+    expect(await db.settlements.get('m:2026-11')).toEqual({ id: 'm:2026-11', praise: '잘함', scold: '딴짓', completedAt: at });
+  });
+  it('목표 결과를 남긴다', async () => {
+    await repo.saveGoal('2026-11', 'g', '단어');
+    await repo.setGoalResult('g', 'partial');
+    expect((await db.monthlyGoals.get('g'))?.result).toBe('partial');
+  });
+});
+
 describe('요일별 템플릿과 초기화', () => {
   const r = { start: 60, end: 66 };
   const counts = async () => [

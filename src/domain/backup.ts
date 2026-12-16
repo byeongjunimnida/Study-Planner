@@ -5,6 +5,7 @@ import type { TemplateBlock } from './types';
 export const BACKUP_TABLES = {
   categories: 'id', distractions: 'id', days: 'date', tasks: 'id', planBlocks: 'id', dayCells: 'date', strokes: 'id',
   templateBlocks: 'id', settings: 'key', weeks: 'monday', monthlyGoals: 'id', quotes: 'id',
+  settlements: 'id',
 } as const;
 
 export type BackupTable = keyof typeof BACKUP_TABLES;
@@ -30,6 +31,7 @@ const ROW_CHECK: Partial<Record<BackupTable, (r: Record<string, unknown>) => boo
   dayCells: (r) => isObject(r.cells) && Object.values(r.cells).every(isObject),
   strokes: (r) => typeof r.surface === 'string' && Array.isArray(r.points) && r.points.every((n) => typeof n === 'number'),
   monthlyGoals: (r) => typeof r.month === 'string' && typeof r.text === 'string',
+  settlements: (r) => typeof r.praise === 'string' && typeof r.scold === 'string',
   quotes: (r) => typeof r.text === 'string',
 };
 
@@ -53,6 +55,8 @@ export function parseBackup(text: string, currentVersion: number): Backup {
   if (data.version < 4 && Array.isArray(data.tables.templateBlocks)) {
     data.tables.templateBlocks = spreadTemplate(data.tables.templateBlocks as TemplateBlock[]);
   }
+  // 5부터 정산 글이 생겼다.
+  if (data.version < 5) data.tables.settlements ??= [];
   for (const [name, key] of Object.entries(BACKUP_TABLES) as [BackupTable, string][]) {
     const rows = data.tables[name];
     const check = ROW_CHECK[name];

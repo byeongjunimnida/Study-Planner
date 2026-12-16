@@ -5,20 +5,10 @@ import { db } from '../../db/schema';
 import { BackupError, parseBackup, type Backup } from '../../domain/backup';
 import { toDateKey } from '../../domain/date';
 import { clearHistory } from '../../state/history';
-import { getToday } from '../../state/today';
+import { saveBackupFile } from '../../state/saveBackup';
 import { loadTools } from '../../state/tools';
 import { ConfirmDialog, Dialog } from '../common/Dialog';
 import { Popover } from '../common/Popover';
-
-async function saveFile() {
-  const blob = new Blob([JSON.stringify(await repo.exportBackup())], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `공부플래너-백업-${getToday()}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 /** ⋯ 메뉴: 설정, 백업 내보내기·가져오기 */
 export function BackupMenu({ x, y, onClose }: { x: number; y: number; onClose: () => void }) {
@@ -47,7 +37,7 @@ export function BackupMenu({ x, y, onClose }: { x: number; y: number; onClose: (
     }
   };
   const exportNow = () => {
-    saveFile().then(onClose, () => setNotice({ title: '내보내지 못했어요', text: '백업 파일을 만드는 중 문제가 생겼어요.' }));
+    saveBackupFile().then(onClose, () => setNotice({ title: '내보내지 못했어요', text: '백업 파일을 만드는 중 문제가 생겼어요.' }));
   };
 
   if (notice) {

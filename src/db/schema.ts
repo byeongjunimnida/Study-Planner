@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type {
-  Category, Day, DayCells, Distraction, MonthlyGoal, PlanBlock, Quote, Setting, Stroke, Task, TemplateBlock, Week, WeekdayBlock,
+  Category, Day, DayCells, Distraction, MonthlyGoal, PlanBlock, Quote, Setting, Settlement, Stroke, Task, TemplateBlock, Week, WeekdayBlock,
 } from '../domain/types';
 import { spreadTemplate } from '../domain/template';
 import { seedQuotes } from './quotes';
@@ -20,6 +20,7 @@ export class PlannerDB extends Dexie {
   weeks!: EntityTable<Week, 'monday'>;
   monthlyGoals!: EntityTable<MonthlyGoal, 'id'>;
   quotes!: EntityTable<Quote, 'id'>;
+  settlements!: EntityTable<Settlement, 'id'>;
 
   constructor(name = 'study-planner') {
     super(name);
@@ -44,6 +45,7 @@ export class PlannerDB extends Dexie {
       await template.clear();
       await template.bulkAdd(spread);
     });
+    this.version(5).stores({ settlements: 'id' });
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(seedCategories());
       tx.table('distractions').bulkAdd(seedDistractions());

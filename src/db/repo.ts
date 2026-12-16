@@ -7,7 +7,7 @@ import { pickQuote } from '../domain/quote';
 import type { ResetScope } from '../domain/reset';
 import { carryToNextDay, nextOrder } from '../domain/tasks';
 import { instantiateTemplate } from '../domain/template';
-import type { Category, CellLayer, CellMap, CellRange, DateKey, Day, MonthKey, PlanBlock, Stroke, Task, TemplateBlock, Week } from '../domain/types';
+import type { Category, CellLayer, CellMap, CellRange, DateKey, Day, MonthKey, MonthlyGoal, PlanBlock, Settlement, Stroke, Task, TemplateBlock, Week } from '../domain/types';
 import { commit, diffRows, enqueue, type Change } from './changes';
 import { newId } from './id';
 import { db as appDb, type PlannerDB } from './schema';
@@ -45,6 +45,15 @@ export function createRepo(db: PlannerDB) {
       const make = (b: TemplateBlock, taskId: string | null): PlanBlock => ({ ...b, date: target.date, taskId });
       return diffRows('planBlocks', before, fn(before, make));
     });
+  }
+
+  function putSettlement(id: string, patch: (now: Settlement) => Partial<Settlement>): Promise<void> {
+    return enqueue(() =>
+      db.transaction('rw', db.settlements, async () => {
+        const now = (await db.settlements.get(id)) ?? { id, praise: '', scold: '', completedAt: null };
+        await db.settlements.put({ ...now, ...patch(now) });
+      }),
+    );
   }
 
   return {
@@ -224,6 +233,13 @@ export function createRepo(db: PlannerDB) {
     pruneGoals: (month: MonthKey) =>
       enqueue(() => db.monthlyGoals.where('month').equals(month).filter((g) => !g.text.trim()).delete()),
     deleteGoal: (id: string) => enqueue(() => db.monthlyGoals.delete(id)),
+
+    setGoalResult: (id: string, result: MonthlyGoal['result']) => enqueue(() => db.monthlyGoals.update(id, { result })),
+
+    // ── 정산 ──
+    saveSettlement: (id: string, patch: Partial<Pick<Settlement, 'praise' | 'scold'>>) => putSettlement(id, () => patch),
+    /** 끝까지 보면 정산한 것으로 남긴다. 처음 본 시각은 바뀌지 않는다. */
+    completeSettlement: (id: string) => putSettlement(id, (s) => (s.completedAt ? {} : { completedAt: Date.now() })),
 
     // ── 명언 ──
     addQuote(text: string): Promise<void> {

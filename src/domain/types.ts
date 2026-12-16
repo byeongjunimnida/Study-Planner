@@ -122,6 +122,16 @@ export interface MonthlyGoal {
   result: null | 'done' | 'partial' | 'failed';
 }
 
+/** 정산에 적은 글. 숫자는 저장하지 않고 기록에서 매번 다시 계산한다. */
+export interface Settlement {
+  /** 월간 'm:2026-12', 연간 'y:2026' */
+  id: string;
+  praise: string;
+  scold: string;
+  /** 끝까지 본 시각. 아직이면 null */
+  completedAt: number | null;
+}
+
 export interface Quote {
   id: string;
   text: string;

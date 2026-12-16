@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BackupMenu } from '../components/month/BackupMenu';
 import { MonthCalendar } from '../components/month/MonthCalendar';
 import { MonthGoals } from '../components/month/MonthGoals';
+import { PendingSettlements } from '../components/month/PendingSettlements';
 import { BookIcon, MoreIcon, NextIcon, PrevIcon } from '../components/common/Icons';
 import { addMonths, formatMonth, isMonthKey, monthOf } from '../domain/month';
 import { daySummary, formatDuration } from '../domain/stats';
@@ -37,6 +38,7 @@ export function MonthPage() {
           <MoreIcon />
         </button>
         <span className="grow" />
+        <Link className="button" to="/archive">정산 보관함</Link>
         <Link className="button today-link" to={`/day/${today}`}><BookIcon />오늘 플래너</Link>
       </div>
       <div className="month-page">
@@ -49,6 +51,7 @@ export function MonthPage() {
           <MonthCalendar month={month} study={study} />
         </section>
         <aside className="month-side">
+          <PendingSettlements />
           <section className="month-card month-total">
             <h2>이번 달 공부 시간</h2>
             <strong>{formatDuration(total)}</strong>

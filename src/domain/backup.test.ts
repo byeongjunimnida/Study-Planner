@@ -14,6 +14,11 @@ describe('백업 파일 확인', () => {
     expect(parseBackup(file({ tables: t }), 4).tables.templateBlocks).toHaveLength(7);
     expect(() => parseBackup(file({ version: 4, tables: t }), 4)).toThrow('올바르지 않아');
   });
+  it('정산이 없던 백업도 가져올 수 있다', () => {
+    const { settlements: _none, ...old } = tables();
+    expect(parseBackup(file({ version: 4, tables: old }), 5).tables.settlements).toEqual([]);
+    expect(() => parseBackup(file({ version: 5, tables: old }), 5)).toThrow('올바르지 않아');
+  });
   it('깨진 파일, 다른 파일, 더 새로운 버전', () => {
     expect(() => parseBackup('{', 3)).toThrow('읽을 수 없어요');
     expect(() => parseBackup('[]', 3)).toThrow('백업 파일이 아니에요');
