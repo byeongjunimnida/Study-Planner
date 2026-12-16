@@ -40,7 +40,7 @@ export function monthReport(month: MonthKey, rows: DayCells[], categories: Categ
   };
 }
 
-export interface YearReport {
+interface YearReport {
   year: string;
   /** 1월부터 12월까지. 정산하지 않은 달도 기록으로 계산한다. */
   months: MonthReport[];
@@ -91,7 +91,7 @@ export function pendingYears({ recorded, settled, today }: Progress): string[] {
     .sort();
 }
 
-export interface ArchiveYear {
+interface ArchiveYear {
   year: string;
   /** 연간 정산을 열 수 있는지 */
   yearly: 'settled' | 'pending' | null;

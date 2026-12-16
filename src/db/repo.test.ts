@@ -127,7 +127,7 @@ describe('저장소', () => {
   });
 });
 
-describe('2단계 저장', () => {
+describe('주 총평·목표·명언 저장', () => {
   it('기본 명언은 겹치지 않는 365개', async () => {
     const rows = await db.quotes.toArray();
     expect(rows).toHaveLength(365);

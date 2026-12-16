@@ -312,9 +312,8 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .headline .delta { font-size: var(--ui-font); font-weight: 600; color: var(--color-text); }
 .story-empty { color: var(--color-text-muted); }
 .day-counts { display: flex; gap: 32px; margin-bottom: 18px; }
-.day-counts strong { display: block; font-size: 28px; line-height: 1.3; }
+.day-counts strong { display: block; font-size: 28px; line-height: 1.3; color: var(--color-text); }
 .day-counts p { color: var(--color-text-muted); }
-.day-counts strong { color: var(--color-text); }
 .scene .calendar-grid { grid-auto-rows: 74px; }
 .color-strip { display: block; width: 100%; height: 100%; border-radius: 4px; }
 .strip-frame { display: grid; grid-template: 260px 22px / 40px 1fr; font-size: var(--ui-font-sm); color: var(--color-text-muted); }

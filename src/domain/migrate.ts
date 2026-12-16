@@ -2,7 +2,7 @@ import { EXTENDED_END } from './cells';
 import type { Cell, CellMap, TemplateBlock } from './types';
 
 /** 첫 버전의 칸: 형광펜과 빨간 펜 중 하나만 들어갔다. */
-export type CellV1 = { t: 'hl'; cat: string } | { t: 'red'; item: string };
+type CellV1 = { t: 'hl'; cat: string } | { t: 'red'; item: string };
 
 export function migrateCells(cells: Record<number, CellV1 | Cell>): CellMap {
   const out: CellMap = {};

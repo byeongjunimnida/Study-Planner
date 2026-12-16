@@ -1,7 +1,7 @@
 import type { PlannerDB } from './schema';
 
 /** 실행 취소가 되는 표 */
-export type UndoTable = 'tasks' | 'planBlocks' | 'templateBlocks' | 'dayCells' | 'strokes';
+type UndoTable = 'tasks' | 'planBlocks' | 'templateBlocks' | 'dayCells' | 'strokes';
 
 /** 한 행이 어떻게 바뀌었는지. before/after가 없으면 그때는 행이 없었다는 뜻. */
 export interface Change {

@@ -1,7 +1,7 @@
 import type { Task } from '../domain/types';
 import { createStore } from './store';
 
-export interface TaskDrag {
+interface TaskDrag {
   task: Task;
   x: number;
   y: number;

@@ -32,7 +32,7 @@ export const color = {
 export const level = ['#FBF9F4', '#EAF1DD', '#D3E1BC', '#B3CA93', '#8FAE6A'] as const;
 
 /** 도구 막대의 펜 그림에 쓰는 색 */
-export const toolColor = {
+const toolColor = {
   steel: '#C9C6BE',
   sleeve: '#5E5A53',
   inkBody: '#4A4844',
@@ -65,7 +65,7 @@ export const font = {
 export const paperFont = { xs: 17, sm: 20, md: 24, lg: 30, xl: 34, label: 25 } as const;
 
 /** 종이 밖(도구 막대·창) 간격과 크기(px) */
-export const ui = { gap: 8, pad: 12, radius: 14, touch: 44, font: 15, fontSm: 13 } as const;
+const ui = { gap: 8, pad: 12, radius: 14, touch: 44, font: 15, fontSm: 13 } as const;
 
 /** 종이 크기. 비율 1 : 1.3 */
 export const paper = { width: 1000, height: 1300, pad: 28, radius: 8 } as const;

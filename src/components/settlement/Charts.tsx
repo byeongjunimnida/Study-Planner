@@ -5,7 +5,7 @@ import type { Category, MonthKey } from '../../domain/types';
 import { Delta } from './Story';
 import { KINDS, kindColor, type Kind } from './kinds';
 
-export interface Bar { id: string; name: string; minutes: number; color: string; note?: ReactNode }
+interface Bar { id: string; name: string; minutes: number; color: string; note?: ReactNode }
 
 /** 이름과 시간을 바로 적은 가로 막대 */
 export function BarList({ bars, empty }: { bars: Bar[]; empty: string }) {

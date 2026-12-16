@@ -5,7 +5,7 @@ import { createStore } from './store';
 
 export type Tool = 'pen' | 'plan' | 'highlight' | 'red' | 'eraser';
 
-export interface ToolState {
+interface ToolState {
   tool: Tool;
   width: PenWidth;
   /** 계획 펜과 형광펜이 함께 쓰는 색 */

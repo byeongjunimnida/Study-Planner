@@ -372,7 +372,7 @@ const TEXT = `
 내일의 나는 오늘의 나를 기억한다
 `;
 
-export const DEFAULT_QUOTES: string[] = TEXT.trim().split('\n');
+const DEFAULT_QUOTES: string[] = TEXT.trim().split('\n');
 
 export function seedQuotes(): Quote[] {
   return DEFAULT_QUOTES.map((text, order) => ({ id: `quote-${String(order + 1).padStart(3, '0')}`, text, order }));

@@ -5,8 +5,8 @@ import { db } from '../db/schema';
 import type { Tool } from './tools';
 
 /** 페이지마다 따로 잠그는 펜. 잠근 종류는 지우개가 건너뛴다. */
-export type LockTool = Exclude<Tool, 'eraser'>;
-export type Locks = Partial<Record<LockTool, boolean>>;
+type LockTool = Exclude<Tool, 'eraser'>;
+type Locks = Partial<Record<LockTool, boolean>>;
 
 const NONE: Locks = {};
 const keyOf = (page: string) => `locks:${page}`;

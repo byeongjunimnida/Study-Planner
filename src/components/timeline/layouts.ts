@@ -2,8 +2,8 @@ import type { GridLayout } from '../../domain/cells';
 
 /** 시각 글자가 들어가는 왼쪽 칸 너비 */
 export const HOUR_W = 44;
-export const CELL_W = 68;
-export const ROW_H = 70;
+const CELL_W = 68;
+const ROW_H = 70;
 const COLUMN_GAP = 40;
 const GRID_W = CELL_W * 6;
 

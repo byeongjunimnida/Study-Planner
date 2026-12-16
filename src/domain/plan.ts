@@ -2,7 +2,7 @@ import { CELLS_PER_DAY } from './cells';
 import type { CellRange, TemplateBlock } from './types';
 
 /** 할 일을 시간표에 놓았을 때 처음 만들어지는 길이: 30분 */
-export const DROPPED_TASK_CELLS = 3;
+const DROPPED_TASK_CELLS = 3;
 
 /** 할 일을 놓은 칸에서 30분. 자정을 넘으면 24:00에서 자른다. */
 export function rangeForTask(startCell: number): CellRange {
