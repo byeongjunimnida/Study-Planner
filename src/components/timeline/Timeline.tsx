@@ -22,6 +22,7 @@ import { Dialog } from '../common/Dialog';
 import { InkEraserContext } from '../paper/inkEraser';
 import { BlockPopover } from './BlockPopover';
 import { DistractionPopover } from './DistractionPopover';
+import { LifePopover } from './LifePopover';
 import { applyToBlocks, applyToCells, isSaved, type Pending, type PendingChange } from './pending';
 import { RedInfoPopover } from './RedInfoPopover';
 import { layoutSize } from './layouts';
@@ -90,6 +91,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const [openBlock, setOpenBlock] = useState<{ id: string; x: number; y: number } | null>(null);
   const [openRed, setOpenRed] = useState<{ cell: number; x: number; y: number } | null>(null);
   const [redChoice, setRedChoice] = useState<{ range: CellRange; x: number; y: number } | null>(null);
+  const [lifeChoice, setLifeChoice] = useState<{ range: CellRange; category: Category; x: number; y: number } | null>(null);
   const [needCategory, setNeedCategory] = useState<{ task: Task; cell: number } | null>(null);
 
   const equipped = tools.categoryId ? categoryMap.get(tools.categoryId) : undefined;
@@ -211,10 +213,6 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     if (date) save({ kind: 'paint', layer: 'red', range, value: item }, repo.markRed(date, range, item));
     setPreview(null);
   };
-  // 항목을 고르지 않은 채 화면을 떠나도 기록은 남긴다.
-  const pendingRed = useRef<(() => void) | null>(null);
-  pendingRed.current = redChoice ? () => commitRed(redChoice.range, DEFAULT_DISTRACTION) : null;
-  useEffect(() => () => pendingRed.current?.(), []);
 
   // ── 계획 펜 ──
   /** 할 일을 골랐으면 할 일의 내용, 아니면 카테고리 이름이 라벨이 된다. */
@@ -222,6 +220,17 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     const task = date && tools.taskId ? await db.tasks.get(tools.taskId) : undefined;
     return repo.addBlock(target, range, id, task?.text ?? name, task?.id ?? null);
   };
+  const commitLife = (range: CellRange, { id }: Category, label: string) => {
+    save({ kind: 'block', block: { id: newId(), ...range, categoryId: id, label } }, repo.addBlock(target, range, id, label));
+    setPreview(null);
+  };
+
+  // 항목을 고르지 않은 채 화면을 떠나도 그은 것은 남긴다.
+  const pendingChoice = useRef<(() => void) | null>(null);
+  pendingChoice.current = redChoice ? () => commitRed(redChoice.range, DEFAULT_DISTRACTION)
+    : lifeChoice ? () => commitLife(lifeChoice.range, lifeChoice.category, lifeChoice.category.name)
+    : null;
+  useEffect(() => () => pendingChoice.current?.(), []);
   /** 점이 블록 가장자리에 있으면 어느 블록의 어느 쪽인지 */
   const edgeAt = (x: number, y: number): Gesture['resize'] => {
     const near = (cellHour: number, edgeCell: number) => {
@@ -330,6 +339,12 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       setRedChoice({ range: p.range, x, y });
       return;
     }
+    const hasTask = !!date && !!tools.taskId;
+    if (p?.kind === 'plan' && !g.resize && equipped?.kind === 'misc' && !hasTask) {
+      setPreview(p);
+      setLifeChoice({ range: p.range, category: equipped, x, y });
+      return;
+    }
     setPreview(null);
     if (!p) return;
     if (g.resize) {
@@ -339,7 +354,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
         repo.resizeBlock(target, block.id, edge, Math.round(g.last.pos)),
       );
     } else if (p.kind === 'plan') {
-      const label = date && tools.taskId ? '' : equipped!.name;
+      const label = hasTask ? '' : equipped!.name;
       const block = { id: newId(), ...p.range, categoryId: equipped!.id, label };
       save({ kind: 'block', block }, drawPlan(p.range, equipped!));
     } else highlight(p.range, equipped!.id);
@@ -439,6 +454,17 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
           onChoose={(item) => {
             commitRed(redChoice.range, item);
             setRedChoice(null);
+          }}
+        />
+      )}
+      {lifeChoice && (
+        <LifePopover
+          x={lifeChoice.x}
+          y={lifeChoice.y}
+          fallback={lifeChoice.category.name}
+          onChoose={(label) => {
+            commitLife(lifeChoice.range, lifeChoice.category, label);
+            setLifeChoice(null);
           }}
         />
       )}
