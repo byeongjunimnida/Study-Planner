@@ -8,7 +8,7 @@ export interface Summary {
   leisure: number;
   misc: number;
   distraction: number;
-  /** 아무것도 칠하지 않은 시간. 잡다한 것과 섞지 않는다. */
+  /** 아무것도 칠하지 않은 시간. 생활과 섞지 않는다. */
   unrecorded: number;
   byCategory: Record<string, number>;
   byDistraction: Record<string, number>;

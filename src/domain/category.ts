@@ -10,7 +10,7 @@ export interface CategoryData {
   tasks: Task[];
 }
 
-/** 수면·여가·잡다한 것은 집계의 기준이라 지울 수 없다. */
+/** 수면·여가·생활은 집계의 기준이라 지울 수 없다. */
 export function canDelete(c: Category): boolean {
   return c.kind === 'study';
 }

@@ -7,7 +7,7 @@ import { db } from '../../db/schema';
 import { cellAt, layoutRange, pointToTime, rowOrigin, snapRange, type GridLayout, type GridPoint } from '../../domain/cells';
 import { cellRuns, eraseCells } from '../../domain/paint';
 import { blockAt, rangeForTask, resizeRange, type BlockEdge } from '../../domain/plan';
-import type { CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
+import type { CellLayer, CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
 import { onPenStart } from '../../input/palm';
 import { useCategories, useCategoryMap } from '../../state/data';
 import { record } from '../../state/history';
@@ -42,20 +42,11 @@ type Preview =
   | { kind: 'plan' | 'hl'; range: CellRange; color: string; /** 조절 중이라 원래 자리는 숨길 블록 */ blockId?: string }
   | { kind: 'red'; range: CellRange };
 
-/** 지우개가 지나가며 닿은 것들. 그중 맨 위에 있는 한 종류만 지운다. */
+/** 한 번 문지르는 동안의 지우개. 처음 닿은 곳의 맨 위 종류만 지운다. */
 interface Erasing {
-  ink: boolean;
-  red: Set<number>;
-  cat: Set<number>;
+  kind: 'ink' | CellLayer | 'plan' | null;
+  cells: Set<number>;
   blocks: Set<string>;
-}
-type EraseKind = 'ink' | 'red' | 'cat' | 'plan' | null;
-
-function topKind(e: Erasing): EraseKind {
-  if (e.ink) return 'ink';
-  if (e.red.size) return 'red';
-  if (e.cat.size) return 'cat';
-  return e.blocks.size ? 'plan' : null;
 }
 
 interface Gesture {
@@ -155,29 +146,34 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
 
   // ── 지우개 ──
   const eraseAlong = (into: Erasing, fromX: number, fromY: number, toX: number, toY: number) => {
-    if (inkEraser?.current?.extend(fromX, fromY, toX, toY)) into.ink = true;
     const a = toPaper(fromX, fromY);
     const b = toPaper(toX, toY);
     const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8));
     const gridW = layout.cellW * 6;
     for (let i = 0; i <= steps; i++) {
+      if (!into.kind || into.kind === 'ink') {
+        const cx = fromX + ((toX - fromX) * i) / steps;
+        const cy = fromY + ((toY - fromY) * i) / steps;
+        if (inkEraser?.current?.extend(cx, cy, cx, cy)) into.kind = 'ink';
+        if (into.kind === 'ink') continue;
+      }
       const x = a.x + ((b.x - a.x) * i) / steps;
       const y = a.y + ((b.y - a.y) * i) / steps;
       const inside = y >= 0 && y < size.height && layout.columns.some((c) => x >= c.x && x < c.x + gridW);
       if (!inside) continue;
       const cell = cellAt(pointToTime(layout, x, y));
-      if (cells[cell]?.red) into.red.add(cell);
-      if (cells[cell]?.cat) into.cat.add(cell);
       const block = blockAt(blocks, cell);
-      if (block) into.blocks.add(block.id);
+      into.kind ??= cells[cell]?.red ? 'red' : cells[cell]?.cat ? 'cat' : block ? 'plan' : null;
+      if (into.kind === 'plan' && block) into.blocks.add(block.id);
+      else if (into.kind) into.cells.add(cell);
     }
-    setErasing({ ink: into.ink, red: new Set(into.red), cat: new Set(into.cat), blocks: new Set(into.blocks) });
+    setErasing({ kind: into.kind, cells: new Set(into.cells), blocks: new Set(into.blocks) });
   };
   const commitErase = (e: Erasing) => {
-    const kind = topKind(e);
+    const { kind } = e;
     if (kind === 'ink') inkEraser?.current?.commit();
     else if (kind === 'plan') void record(repo.removeBlocks(target, [...e.blocks]));
-    else if (kind && date) void record(repo.erase(date, [...e[kind]], kind));
+    else if (kind && date) void record(repo.erase(date, [...e.cells], kind));
     settle();
   };
 
@@ -240,7 +236,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
 
     if (draws && tools.tool === 'eraser') {
       stopSettling();
-      g.erasing = { ink: false, red: new Set(), cat: new Set(), blocks: new Set() };
+      g.erasing = { kind: null, cells: new Set(), blocks: new Set() };
       eraseAlong(g.erasing, e.clientX, e.clientY, e.clientX, e.clientY);
     }
     if (tools.tool === 'highlight' && date) {
@@ -308,9 +304,9 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     else setPreview(null);
   };
 
-  const kind = erasing && topKind(erasing);
+  const kind = erasing?.kind;
   const shownCells = useMemo(
-    () => (erasing && (kind === 'red' || kind === 'cat') ? eraseCells(cells, erasing[kind], kind) : cells),
+    () => (erasing && (kind === 'red' || kind === 'cat') ? eraseCells(cells, erasing.cells, kind) : cells),
     [cells, erasing, kind],
   );
   const highlights = useMemo(() => cellRuns(shownCells, limit, 'cat'), [shownCells, limit]);

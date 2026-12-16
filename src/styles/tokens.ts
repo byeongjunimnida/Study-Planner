@@ -48,7 +48,7 @@ export const seedColor = {
   leisure: '#E2D2AC',
 } as const;
 
-/** 과목 색 고르기에 나오는 파스텔 톤 */
+/** 카테고리 색 고르기에 나오는 파스텔 톤 */
 export const palette = [
   '#A8C5E6', '#F0B7C1', '#B5D8B0', '#F5CFA0', '#C9B8E4', '#A6D8D4',
   '#F2E29B', '#E3B5D6', '#B9C6A0', '#E8B9A2', '#A9B6EA', '#C7D9E8',
