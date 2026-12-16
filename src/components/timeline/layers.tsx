@@ -1,0 +1,152 @@
+import { memo, useId, useMemo } from 'react';
+import { CELLS_PER_HOUR, rowOrigin, type GridLayout } from '../../domain/cells';
+import { cleanLabel, labelSegment, splitIntoRows } from '../../domain/label';
+import type { CellRange, TemplateBlock } from '../../domain/types';
+import { font, paperFont } from '../../styles/tokens';
+import { HOUR_W } from './layouts';
+import { roughBand } from './texture';
+
+/** 칸 안에서 위쪽은 라벨 자리, 그 아래에 형광펜과 빗금을 그린다. */
+const MARK_TOP = 31;
+const MARK_H = 27;
+const LABEL_INDENT = 9;
+
+interface Box { x: number; y: number; w: number; row: number; start: number }
+
+/** 범위를 줄마다 하나의 상자로 바꾼다. */
+function boxes(layout: GridLayout, range: CellRange): Box[] {
+  return splitIntoRows(range).flatMap((part) => {
+    const hour = Math.floor(part.start / CELLS_PER_HOUR);
+    const o = rowOrigin(layout, hour);
+    if (!o) return [];
+    return [{
+      x: o.x + (part.start - hour * CELLS_PER_HOUR) * layout.cellW,
+      y: o.y,
+      w: (part.end - part.start) * layout.cellW,
+      row: hour,
+      start: part.start,
+    }];
+  });
+}
+
+const clip = (r: CellRange, limit: CellRange): CellRange => ({
+  start: Math.max(r.start, limit.start),
+  end: Math.min(r.end, limit.end),
+});
+
+
+
+export const GridLines = memo(function GridLines({ layout }: { layout: GridLayout }) {
+  const { columns, rowsPerColumn, top, cellW, rowH } = layout;
+  const gridW = cellW * CELLS_PER_HOUR;
+  const rows = Array.from({ length: rowsPerColumn }, (_, i) => i);
+  return (
+    <>
+      {columns.map((c) => (
+        <g key={c.startHour}>
+          {Array.from({ length: CELLS_PER_HOUR - 1 }, (_, i) => c.x + (i + 1) * cellW).map((x) => (
+            <line key={x} className="line-faint" x1={x} x2={x} y1={top} y2={top + rowsPerColumn * rowH} />
+          ))}
+          {rows.map((i) => (
+            <g key={i}>
+              <line className="line" x1={c.x - HOUR_W} x2={c.x + gridW} y1={top + i * rowH} y2={top + i * rowH} />
+              <text className="hour" x={c.x - HOUR_W / 2} y={top + i * rowH + rowH / 2 + 7}>
+                {String(c.startHour + i).padStart(2, '0')}
+              </text>
+            </g>
+          ))}
+          <rect className="frame" x={c.x - HOUR_W} y={top} width={gridW + HOUR_W} height={rowsPerColumn * rowH} />
+          <line className="line" x1={c.x} x2={c.x} y1={top} y2={top + rowsPerColumn * rowH} />
+        </g>
+      ))}
+    </>
+  );
+});
+
+interface MarkProps { layout: GridLayout; range: CellRange; color: string }
+
+export function HighlightRun({ layout, range, color }: MarkProps) {
+  return (
+    <g fill={color} className="highlight">
+      {boxes(layout, range).map((b) => (
+        <g key={b.start}>
+          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y, MARK_H, b.row, 1.3)} opacity={0.88} />
+          {/* 잉크가 고르지 않게 묻은 얼룩 */}
+          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 3, 6, b.row + 100, 2.4)} opacity={0.22} />
+          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 17, 7, b.row + 200, 2.6)} opacity={0.3} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+export function RedRun({ layout, range }: Omit<MarkProps, 'color'>) {
+  const id = useId();
+  return (
+    <g className="red-mark">
+      <pattern id={id} width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect className="red-stripe" width="6" height="13" />
+      </pattern>
+      {boxes(layout, range).map((b) => (
+        <g key={b.start}>
+          <rect className="red-base" x={b.x} y={MARK_TOP + b.y} width={b.w} height={MARK_H} />
+          <rect x={b.x} y={MARK_TOP + b.y} width={b.w} height={MARK_H} fill={`url(#${id})`} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+interface BracketProps extends MarkProps { limit: CellRange; filled?: boolean }
+
+/** 시작 칸 왼쪽 위 「 와 끝 칸 오른쪽 아래 」 만 그린다. */
+export function Bracket({ layout, range, color, limit, filled }: BracketProps) {
+  const visible = clip(range, limit);
+  if (visible.end <= visible.start) return null;
+  const all = boxes(layout, visible);
+  const first = all[0]!;
+  const last = all[all.length - 1]!;
+  const arm = 17;
+  const m = 3;
+  const right = last.x + last.w - m;
+  const bottom = last.y + layout.rowH - m;
+  return (
+    <g className="bracket" style={{ stroke: `color-mix(in srgb, ${color} 78%, black)` }}>
+      {filled && all.map((b) => (
+        <rect key={b.start} className="plan-fill" x={b.x} y={b.y} width={b.w} height={layout.rowH} style={{ fill: color }} />
+      ))}
+      {range.start >= limit.start && (
+        <path d={`M${first.x + m} ${first.y + m + arm}V${first.y + m}H${first.x + m + arm}`} />
+      )}
+      {range.end <= limit.end && <path d={`M${right} ${bottom - arm}V${bottom}H${right - arm}`} />}
+    </g>
+  );
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidth(text: string): number {
+  measureCtx ??= document.createElement('canvas').getContext('2d')!;
+  measureCtx.font = `600 ${paperFont.sm}px ${font.body}`;
+  return measureCtx.measureText(text).width;
+}
+
+/** 모든 라벨은 형광펜·빨간 펜 위에 그린다. 칸에 안 들어가면 숨긴다. */
+export function Labels({ layout, blocks, limit }: { layout: GridLayout; blocks: TemplateBlock[]; limit: CellRange }) {
+  const items = useMemo(
+    () =>
+      blocks.flatMap((b) => {
+        const text = cleanLabel(b.label);
+        const segment = labelSegment(splitIntoRows(clip(b, limit)));
+        if (!text || !segment) return [];
+        const box = boxes(layout, segment)[0];
+        if (!box || textWidth(text) > box.w - LABEL_INDENT * 2) return [];
+        return [{ id: b.id, text, x: box.x + LABEL_INDENT, y: box.y + 25 }];
+      }),
+    [layout, blocks, limit],
+  );
+  return (
+    <g className="labels">
+      {items.map((l) => <text key={l.id} x={l.x} y={l.y}>{l.text}</text>)}
+    </g>
+  );
+}
