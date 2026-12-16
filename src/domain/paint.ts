@@ -49,3 +49,14 @@ export function cellRuns(cells: CellMap, limit: CellRange, layer: CellLayer): Ce
   }
   return runs;
 }
+
+/** 그 칸이 들어 있는, 같은 내용으로 이어진 구간. 칠하지 않은 칸이면 null */
+export function runAt(cells: CellMap, cell: number, layer: CellLayer): CellRun | null {
+  const value = cells[cell]?.[layer];
+  if (!value) return null;
+  let start = cell;
+  let end = cell + 1;
+  while (cells[start - 1]?.[layer] === value) start--;
+  while (cells[end]?.[layer] === value) end++;
+  return { start, end, value };
+}

@@ -5,7 +5,8 @@ import { repo, type PlanTarget } from '../../db/repo';
 import { DEFAULT_DISTRACTION } from '../../db/seed';
 import { db } from '../../db/schema';
 import { cellAt, layoutRange, pointToTime, rowOrigin, snapRange, type GridLayout, type GridPoint } from '../../domain/cells';
-import { cellRuns, eraseCells } from '../../domain/paint';
+import { splitIntoRows } from '../../domain/label';
+import { cellRuns, eraseCells, runAt } from '../../domain/paint';
 import { blockAt, rangeForTask, resizeRange, type BlockEdge } from '../../domain/plan';
 import type { CellLayer, CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
 import { onPenStart } from '../../input/palm';
@@ -18,6 +19,7 @@ import { Dialog } from '../common/Dialog';
 import { InkEraserContext } from '../paper/inkEraser';
 import { BlockPopover } from './BlockPopover';
 import { DistractionPopover } from './DistractionPopover';
+import { RedInfoPopover } from './RedInfoPopover';
 import { layoutSize } from './layouts';
 import { Bracket, GridLines, HighlightRun, Labels, RedRun } from './layers';
 
@@ -79,6 +81,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const [erasing, setErasing] = useState<Erasing | null>(null);
   const settling = useRef(0);
   const [openBlock, setOpenBlock] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [openRed, setOpenRed] = useState<{ cell: number; x: number; y: number } | null>(null);
   const [redChoice, setRedChoice] = useState<{ range: CellRange; x: number; y: number } | null>(null);
   const [needCategory, setNeedCategory] = useState<{ task: Task; cell: number } | null>(null);
 
@@ -280,8 +283,10 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       return;
     }
     if (!g.moved) {
-      const block = g.resize?.block ?? blockAt(blocks, cellAt(g.from));
-      if (block) setOpenBlock({ id: block.id, x: e.clientX, y: e.clientY });
+      const cell = cellAt(g.from);
+      const block = g.resize?.block ?? blockAt(blocks, cell);
+      if (cells[cell]?.red) setOpenRed({ cell, x: e.clientX, y: e.clientY });
+      else if (block) setOpenBlock({ id: block.id, x: e.clientX, y: e.clientY });
       return;
     }
     const p = g.draws ? previewFor(g) : null;
@@ -317,13 +322,25 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     () => blocks.filter((b) => b.id !== resizing && !(kind === 'plan' && erasing!.blocks.has(b.id))),
     [blocks, erasing, kind, resizing],
   );
+  const redRun = openRed && runAt(cells, openRed.cell, 'red');
+  const redBlock = openRed && blockAt(blocks, openRed.cell);
+  /** 탭한 쪽 열에서 그 구간이 차지하는 위아래 화면 좌표 */
+  const redBounds = (run: CellRange, cell: number) => {
+    const r = svg.current!.getBoundingClientRect();
+    const scale = r.height / size.height;
+    const tapped = rowOrigin(layout, Math.floor(cell / 6))!;
+    const ys = splitIntoRows(run)
+      .map((p) => rowOrigin(layout, Math.floor(p.start / 6)))
+      .flatMap((o) => (o && o.x === tapped.x ? [o.y] : []));
+    return { top: r.top + Math.min(...ys) * scale, bottom: r.top + (Math.max(...ys) + layout.rowH) * scale };
+  };
   const opened = openBlock && blocks.find((b) => b.id === openBlock.id);
 
   return (
     <>
       <svg
         ref={svg}
-        className="timeline"
+        className={`timeline ${redRun ? 'focusing' : ''}`}
         width={size.width}
         height={size.height}
         viewBox={`0 0 ${size.width} ${size.height}`}
@@ -337,7 +354,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
           <HighlightRun key={r.start} layout={layout} range={r} color={categoryMap.get(r.value)?.color ?? 'transparent'} />
         ))}
         {shown?.kind === 'hl' && <g className="preview"><HighlightRun layout={layout} range={shown.range} color={shown.color} /></g>}
-        {reds.map((r) => <RedRun key={r.start} layout={layout} range={r} />)}
+        {reds.map((r) => <RedRun key={r.start} layout={layout} range={r} focused={!!redRun && r.start < redRun.end && r.end > redRun.start} />)}
         {shown?.kind === 'red' && <g className="preview"><RedRun layout={layout} range={shown.range} /></g>}
         {shownBlocks.map((b) => (
           <Bracket
@@ -359,6 +376,15 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
           category={categoryMap.get(opened.categoryId)}
           onSave={(label) => void record(repo.setBlockLabel(target, opened.id, label))}
           onClose={() => setOpenBlock(null)}
+        />
+      )}
+      {redRun && openRed && (
+        <RedInfoPopover
+          x={openRed.x}
+          {...redBounds(redRun, openRed.cell)}
+          run={redRun}
+          onOpenBlock={redBlock ? () => { setOpenRed(null); setOpenBlock({ id: redBlock.id, x: openRed.x, y: openRed.y }); } : undefined}
+          onClose={() => setOpenRed(null)}
         />
       )}
       {redChoice && (

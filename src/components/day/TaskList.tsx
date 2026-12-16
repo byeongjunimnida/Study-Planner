@@ -12,11 +12,11 @@ import { cancelTaskDrag, dropTask, moveTaskDrag } from '../../state/taskDrag';
 import { equip, useTools } from '../../state/tools';
 import { CategoryChips } from '../common/CategoryChips';
 import { Dialog } from '../common/Dialog';
-import { PlusIcon } from '../common/Icons';
+import { CatCheckIcon, PlusIcon } from '../common/Icons';
 import { Popover } from '../common/Popover';
 import { LAST_CATEGORY, TaskEditor } from './TaskEditor';
 
-const ROWS = 8;
+const ROWS = 7;
 const TAP_SLOP_PX = 7;
 const LONG_PRESS_MS = 500;
 const MARK: Record<TaskStatus, string> = { none: '', done: '✓', partial: '△', failed: '✗' };
@@ -115,7 +115,7 @@ export function TaskList({ date }: { date: DateKey }) {
   return (
     <section className="tasks">
       <div className="section-head task-grid">
-        <span />
+        <span className="head-icon"><CatCheckIcon /></span>
         <span>할 일</span>
         <span>확인</span>
       </div>

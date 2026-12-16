@@ -59,7 +59,7 @@ export const font = {
 } as const;
 
 /** 종이 위 글자 크기(종이 좌표 단위, 가로 1000 기준) */
-export const paperFont = { xs: 17, sm: 20, md: 24, lg: 30, xl: 54 } as const;
+export const paperFont = { xs: 17, sm: 20, md: 24, lg: 30, xl: 54, label: 25 } as const;
 
 /** 종이 밖(도구 막대·창) 간격과 크기(px) */
 export const ui = { gap: 8, pad: 12, radius: 14, touch: 44, font: 15, fontSm: 13 } as const;

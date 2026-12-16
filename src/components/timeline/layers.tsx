@@ -81,10 +81,10 @@ export function HighlightRun({ layout, range, color }: MarkProps) {
 }
 
 /** 칸을 가득 채우는 옅은 빗금. 아래의 형광펜과 글씨가 비쳐 보인다. */
-export function RedRun({ layout, range }: Omit<MarkProps, 'color'>) {
+export function RedRun({ layout, range, focused }: Omit<MarkProps, 'color'> & { focused?: boolean }) {
   const id = useId();
   return (
-    <g className="red-mark">
+    <g className={`red-mark ${focused ? 'focused' : ''}`}>
       <pattern id={id} width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <rect className="red-stripe" width="3" height="12" />
       </pattern>
@@ -92,6 +92,7 @@ export function RedRun({ layout, range }: Omit<MarkProps, 'color'>) {
         <g key={b.start}>
           <rect className="red-base" x={b.x} y={b.y} width={b.w} height={layout.rowH} />
           <rect x={b.x} y={b.y} width={b.w} height={layout.rowH} fill={`url(#${id})`} />
+          {focused && <rect className="red-outline" x={b.x + 2} y={b.y + 2} width={b.w - 4} height={layout.rowH - 4} rx={4} />}
         </g>
       ))}
     </g>
@@ -132,13 +133,13 @@ export function Bracket({ layout, range, color, limit, filled, handles }: Bracke
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null;
-function textWidth(text: string): number {
+function textWidth(text: string, size: number): number {
   measureCtx ??= document.createElement('canvas').getContext('2d')!;
-  measureCtx.font = `600 ${paperFont.sm}px ${font.body}`;
+  measureCtx.font = `600 ${size}px ${font.body}`;
   return measureCtx.measureText(text).width;
 }
 
-/** 모든 라벨은 형광펜·빨간 펜 위에 그린다. 칸에 안 들어가면 숨긴다. */
+/** 모든 라벨은 형광펜·빨간 펜 위에 그린다. 칸에 안 들어가면 작게, 그래도 안 되면 숨긴다. */
 export function Labels({ layout, blocks, limit }: { layout: GridLayout; blocks: TemplateBlock[]; limit: CellRange }) {
   const items = useMemo(
     () =>
@@ -147,14 +148,15 @@ export function Labels({ layout, blocks, limit }: { layout: GridLayout; blocks: 
         const segment = labelSegment(splitIntoRows(clip(b, limit)));
         if (!text || !segment) return [];
         const box = boxes(layout, segment)[0];
-        if (!box || textWidth(text) > box.w - LABEL_INDENT * 2) return [];
-        return [{ id: b.id, text, x: box.x + LABEL_INDENT, y: box.y + 25 }];
+        if (!box) return [];
+        const size = [paperFont.label, paperFont.sm].find((s) => textWidth(text, s) <= box.w - LABEL_INDENT * 2);
+        return size ? [{ id: b.id, text, size, x: box.x + LABEL_INDENT, y: box.y + 6 + size }] : [];
       }),
     [layout, blocks, limit],
   );
   return (
     <g className="labels">
-      {items.map((l) => <text key={l.id} x={l.x} y={l.y}>{l.text}</text>)}
+      {items.map((l) => <text key={l.id} x={l.x} y={l.y} fontSize={l.size}>{l.text}</text>)}
     </g>
   );
 }
