@@ -30,27 +30,26 @@ export function MonthPage() {
 
   return (
     <div className="screen">
-      <div className="toolbar">
-        <button
-          type="button" className="icon-button" aria-label="메뉴"
-          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom }); }}
-        >
-          <MoreIcon />
-        </button>
-        <span className="grow" />
-        <Link className="button" to="/archive">정산 보관함</Link>
-        <Link className="button today-link" to={`/day/${today}`}><BookIcon />오늘 플래너</Link>
-      </div>
       <div className="month-page">
         <section className="month-card">
           <header>
             <button type="button" className="icon-button" aria-label="이전 달" onClick={() => go(-1)}><PrevIcon /></button>
             <h1>{formatMonth(month)}</h1>
             <button type="button" className="icon-button" aria-label="다음 달" onClick={() => go(1)}><NextIcon /></button>
+            <button
+              type="button" className="icon-button more" aria-label="메뉴"
+              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom }); }}
+            >
+              <MoreIcon />
+            </button>
           </header>
           <MonthCalendar month={month} study={study} />
         </section>
         <aside className="month-side">
+          <nav className="month-links">
+            <Link className="button today-link" to={`/day/${today}`}><BookIcon />오늘 플래너</Link>
+            <Link className="button" to="/archive">정산 보관함</Link>
+          </nav>
           <PendingSettlements />
           <section className="month-card month-total">
             <h2>이번 달 공부 시간</h2>

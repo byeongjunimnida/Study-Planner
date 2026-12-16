@@ -42,8 +42,11 @@ export function weekdayLabel(key: DateKey): string {
   return WEEKDAYS[parse(key).getUTCDay()]!;
 }
 
-/** '12월 16일 (수)' */
-export function formatDate(key: DateKey): string {
+/** '12월 16일' */
+export function formatDay(key: DateKey): string {
   const d = parse(key);
-  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${weekdayLabel(key)})`;
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
 }
+
+/** '12월 16일 (수)' */
+export const formatDate = (key: DateKey): string => `${formatDay(key)} (${weekdayLabel(key)})`;

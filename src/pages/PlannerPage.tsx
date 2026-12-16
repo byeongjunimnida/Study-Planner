@@ -16,6 +16,7 @@ import { useSwipe } from '../input/useSwipe';
 import { useDay, useWeek } from '../state/data';
 import { clearHistory } from '../state/history';
 import { rememberPlace, useLandscape } from '../state/place';
+import { useToday } from '../state/today';
 import { setTools } from '../state/tools';
 import { paper, spreadWidth } from '../styles/tokens';
 
@@ -55,6 +56,12 @@ function PlannerView({ page }: { page: Page }) {
   };
   useSwipe(workspace, turn);
 
+  const today = useToday();
+  const goToday = () => {
+    setDirection((page.kind === 'day' ? page.date : page.monday) < today ? 1 : -1);
+    navigate(`/day/${today}`, { replace: true });
+  };
+
   const openExtended = (date: DateKey, from: string) => {
     // ▸로 다음날을 처음 열 때도 템플릿을 적용한 뒤 보여준다.
     void repo.ensureDay(date).then(() => setExtended({ date, page: from }));
@@ -67,7 +74,12 @@ function PlannerView({ page }: { page: Page }) {
       <Toolbar
         pages={keys}
         left={<Link className="button icon-button" aria-label="캘린더로" to={`/month/${month}`}><CalendarIcon /></Link>}
-        right={<Link className="button icon-button" aria-label="설정" to="/settings"><GearIcon /></Link>}
+        right={(
+          <>
+            <button type="button" className="today-button" disabled={keys.includes(today)} onClick={goToday}>오늘</button>
+            <Link className="button icon-button" aria-label="설정" to="/settings"><GearIcon /></Link>
+          </>
+        )}
       />
       <div className="workspace" ref={workspace}>
         <Stage key={view} className={direction ? (direction > 0 ? 'turn-next' : 'turn-prev') : ''} sheetClass={spread ? 'spread' : ''} width={spread ? spreadWidth : paper.width} height={paper.height}>

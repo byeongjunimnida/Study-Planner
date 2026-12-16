@@ -1,5 +1,5 @@
 import { repo } from '../../db/repo';
-import { formatDate } from '../../domain/date';
+import { formatDay, weekdayLabel } from '../../domain/date';
 import type { Day } from '../../domain/types';
 import { useToday } from '../../state/today';
 import { AutoField } from '../common/AutoField';
@@ -17,7 +17,8 @@ export function DayHeader({ day }: { day: Day }) {
     <header className="day-header">
       <div className="cell-box">
         <span className="caption">DATE</span>
-        <span className="date-text">{formatDate(day.date)}</span>
+        <span className="date-text">{formatDay(day.date)}</span>
+        <strong className="weekday" aria-label={`${weekdayLabel(day.date)}요일`}>{weekdayLabel(day.date)}</strong>
         {isToday && <span className="today-badge">오늘</span>}
       </div>
       <div className="cell-box goal">

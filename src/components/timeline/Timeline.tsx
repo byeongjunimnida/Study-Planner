@@ -10,7 +10,7 @@ import { cellAt, layoutRange, pointToTime, rowOrigin, snapRange, type GridLayout
 import { splitIntoRows } from '../../domain/label';
 import { cellRuns, chunkAt, eraseCells, runAt } from '../../domain/paint';
 import { blockAt, rangeForTask, resizeRange, type BlockEdge } from '../../domain/plan';
-import type { CellLayer, CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
+import type { Category, CellLayer, CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
 import { onPenStart } from '../../input/palm';
 import { useCategories, useCategoryMap } from '../../state/data';
 import { record } from '../../state/history';
@@ -217,9 +217,10 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   useEffect(() => () => pendingRed.current?.(), []);
 
   // ── 계획 펜 ──
-  const drawPlan = async (range: CellRange, categoryId: string) => {
+  /** 할 일을 골랐으면 할 일의 내용, 아니면 카테고리 이름이 라벨이 된다. */
+  const drawPlan = async (range: CellRange, { id, name }: Category) => {
     const task = date && tools.taskId ? await db.tasks.get(tools.taskId) : undefined;
-    return repo.addBlock(target, range, categoryId, task?.text ?? '', task?.id ?? null);
+    return repo.addBlock(target, range, id, task?.text ?? name, task?.id ?? null);
   };
   /** 점이 블록 가장자리에 있으면 어느 블록의 어느 쪽인지 */
   const edgeAt = (x: number, y: number): Gesture['resize'] => {
@@ -338,8 +339,9 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
         repo.resizeBlock(target, block.id, edge, Math.round(g.last.pos)),
       );
     } else if (p.kind === 'plan') {
-      const block = { id: newId(), ...p.range, categoryId: equipped!.id, label: '' };
-      save({ kind: 'block', block }, drawPlan(p.range, equipped!.id));
+      const label = date && tools.taskId ? '' : equipped!.name;
+      const block = { id: newId(), ...p.range, categoryId: equipped!.id, label };
+      save({ kind: 'block', block }, drawPlan(p.range, equipped!));
     } else highlight(p.range, equipped!.id);
   };
 
