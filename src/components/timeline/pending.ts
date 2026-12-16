@@ -17,8 +17,9 @@ export type Pending = PendingChange & { key: number; /** 저장이 끝났는지 
 
 export function applyToCells(cells: CellMap, list: Pending[]): CellMap {
   return list.reduce((c, p) => {
-    if (p.kind === 'paint') return (p.layer === 'cat' ? paintHighlight : paintRed)(c, p.range, p.value, `pending-${p.key}`, p.item);
-    if (p.kind === 'pour') return pourPaint(c, p.range, p.value, `pending-${p.key}`, p.item);
+    const mark = `pending-${p.key}`;
+    if (p.kind === 'pour') return pourPaint(c, p.range, p.value, mark, p.item);
+    if (p.kind === 'paint') return p.layer === 'red' ? paintRed(c, p.range, p.value, mark) : paintHighlight(c, p.range, p.value, mark, p.item);
     return p.kind === 'erase' ? eraseCells(c, p.cells, p.layer) : c;
   }, cells);
 }

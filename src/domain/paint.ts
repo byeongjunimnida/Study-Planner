@@ -31,7 +31,7 @@ export function paintHighlight(cells: CellMap, range: CellRange, categoryId: str
 }
 
 /** 빨간 펜(딴짓). 형광펜 위에 겹쳐진다. */
-export function paintRed(cells: CellMap, range: CellRange, distractionId: string, mark?: string, _item?: string): CellMap {
+export function paintRed(cells: CellMap, range: CellRange, distractionId: string, mark?: string): CellMap {
   return paint(cells, range, 'red', distractionId, mark);
 }
 
@@ -55,7 +55,7 @@ export function sameCell(a: Cell | undefined, b: Cell | undefined): boolean {
     && a?.item === b?.item;
 }
 
-export interface CellRun extends CellRange {
+interface CellRun extends CellRange {
   value: string;
   /** 여가 항목 */
   item?: string;

@@ -45,8 +45,13 @@ interface Props {
   droppable?: boolean;
 }
 
+/** 붓으로 칠하는 카테고리: 수면과 여가 */
+type BrushCategory = Category & { kind: 'sleep' | 'leisure' };
+const isBrushed = (c: Category | undefined): c is BrushCategory => c?.kind === 'sleep' || c?.kind === 'leisure';
+
 type Preview =
-  | { kind: 'plan' | 'hl' | 'sleep' | 'leisure'; range: CellRange; color: string; /** 조절 중이라 원래 자리는 숨길 블록 */ blockId?: string }
+  | { kind: 'plan' | 'hl'; range: CellRange; color: string; /** 조절 중이라 원래 자리는 숨길 블록 */ blockId?: string }
+  | { kind: 'brush'; range: CellRange; category: BrushCategory }
   | { kind: 'red'; range: CellRange };
 
 /** 한 번 문지르는 동안의 지우개. 처음 닿은 곳의 맨 위 종류만 지운다. */
@@ -72,8 +77,6 @@ interface Gesture {
   erasing: Erasing | null;
   resize: { block: TemplateBlock; edge: BlockEdge } | null;
 }
-
-const isBrushed = (kind: CategoryKind | undefined): kind is 'sleep' | 'leisure' => kind === 'sleep' || kind === 'leisure';
 
 const samePreview = (a: Preview | null, b: Preview | null) =>
   a === b || (!!a && !!b && a.kind === b.kind && a.range.start === b.range.start && a.range.end === b.range.end);
@@ -101,12 +104,12 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const [needCategory, setNeedCategory] = useState<{ task: Task; cell: number } | null>(null);
 
   /** 그 칸에서 붓을 대면 칠해질 카테고리. 수면·여가 계획 위라면 그 계획, 아니면 고른 물감 */
-  const brushAt = (cell: number) => {
+  const brushAt = (cell: number): BrushCategory | undefined => {
     const planned = categoryMap.get(blockAt(blocks, cell)?.categoryId ?? '');
-    return isBrushed(planned?.kind) ? planned : categories.find((c) => c.kind === tools.brush);
+    return isBrushed(planned) ? planned : categories.filter(isBrushed).find((c) => c.kind === tools.brush);
   };
-  const paintedAt = (cell: number) => categoryMap.get(currentCells[cell]?.cat ?? '')?.kind;
-  const paintLock = (kind: CategoryKind | undefined) => locks[isBrushed(kind) ? 'brush' : 'highlight'];
+  const paintedAt = (cell: number) => categoryMap.get(currentCells[cell]?.cat ?? '');
+  const paintLocked = (cell: number) => locks[isBrushed(paintedAt(cell)) ? 'brush' : 'highlight'];
   const equipped = tools.categoryId ? categoryMap.get(tools.categoryId) : undefined;
 
   const toPaper = useCallback((clientX: number, clientY: number) => {
@@ -199,10 +202,10 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       const block = blockAt(blocks, cell);
       // 잠긴 종류는 없는 것처럼 지나치고 그 아래 것을 본다.
       into.kind ??= currentCells[cell]?.red && !locks.red ? 'red'
-        : currentCells[cell]?.cat && !paintLock(paintedAt(cell)) ? 'cat'
+        : currentCells[cell]?.cat && !paintLocked(cell) ? 'cat'
         : block && !locks.plan ? 'plan' : null;
-      if (into.kind === 'cat' && !into.cells.size) into.painted = paintedAt(cell);
-      if (into.kind === 'cat' && into.painted !== paintedAt(cell)) continue;
+      if (into.kind === 'cat' && !into.cells.size) into.painted = paintedAt(cell)?.kind;
+      if (into.kind === 'cat' && into.painted !== paintedAt(cell)?.kind) continue;
       if (into.kind === 'plan' && block) into.blocks.add(block.id);
       else if ((into.kind === 'red' || into.kind === 'cat') && !into.cells.has(cell)) {
         for (const c of chunkAt(currentCells, cell, into.kind)) into.cells.add(c);
@@ -276,8 +279,8 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     const range = snapRange(g.from, g.last, limit);
     if (tools.tool === 'red') return { kind: 'red', range };
     if (tools.tool === 'brush') {
-      const paint = brushAt(cellAt(g.from));
-      return paint ? { kind: isBrushed(paint.kind) ? paint.kind : 'leisure', range, color: paint.color } : null;
+      const category = brushAt(cellAt(g.from));
+      return category ? { kind: 'brush', range, category } : null;
     }
     if (!equipped) return null;
     if (tools.tool === 'plan') return { kind: 'plan', range, color: equipped.color };
@@ -347,7 +350,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       const block = g.resize?.block ?? blockAt(blocks, cell);
       const at = { x: e.clientX, y: e.clientY };
       const planned = block && categoryMap.get(block.categoryId);
-      if (date && g.draws && tools.tool === 'brush' && block && planned && isBrushed(planned.kind) && !currentCells[cell]?.cat) {
+      if (date && g.draws && tools.tool === 'brush' && block && isBrushed(planned) && !currentCells[cell]?.cat) {
         // 수면이나 여가 계획을 누르면 그 계획만큼 한 번에 긋는다. 여가 항목은 계획의 라벨을 따른다.
         const range = { start: block.start, end: block.end };
         const item = planned.kind === 'leisure' ? choicesOf(planned).find((c) => c === block.label) : undefined;
@@ -374,9 +377,9 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       setPlanChoice({ range: p.range, category: equipped, leisure: false, x, y });
       return;
     }
-    if (p?.kind === 'leisure') {
+    if (p?.kind === 'brush' && p.category.kind === 'leisure') {
       setPreview(p);
-      setPlanChoice({ range: p.range, category: brushAt(cellAt(g.from))!, leisure: true, x, y });
+      setPlanChoice({ range: p.range, category: p.category, leisure: true, x, y });
       return;
     }
     setPreview(null);
@@ -391,7 +394,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       const label = hasTask ? '' : equipped!.name;
       const block = { id: newId(), ...p.range, categoryId: equipped!.id, label };
       save({ kind: 'block', block }, drawPlan(p.range, equipped!));
-    } else highlight(p.range, (p.kind === 'sleep' ? brushAt(cellAt(g.from)) : equipped)!.id);
+    } else highlight(p.range, p.kind === 'brush' ? p.category.id : equipped!.id);
   };
 
   // 손바닥이나 시스템 동작으로 입력이 끊겨도 이미 그은 것은 버리지 않는다.
@@ -449,10 +452,10 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
         {highlights.map((r) => {
           const c = categoryMap.get(r.value);
           const color = c?.color ?? 'transparent';
-          if (isBrushed(c?.kind)) return <BrushRun key={r.start} kind={c.kind} layout={layout} range={r} color={color} focused={focusedOn('cat', r)} />;
+          if (isBrushed(c)) return <BrushRun key={r.start} kind={c.kind} layout={layout} range={r} color={color} focused={focusedOn('cat', r)} />;
           return <HighlightRun key={r.start} layout={layout} range={r} color={color} />;
         })}
-        {(shown?.kind === 'sleep' || shown?.kind === 'leisure') && <g className="preview"><BrushRun kind={shown.kind} layout={layout} range={shown.range} color={shown.color} /></g>}
+        {shown?.kind === 'brush' && <g className="preview"><BrushRun kind={shown.category.kind} layout={layout} range={shown.range} color={shown.category.color} /></g>}
         {shown?.kind === 'hl' && <g className="preview"><HighlightRun layout={layout} range={shown.range} color={shown.color} /></g>}
         {reds.map((r) => <RedRun key={r.start} layout={layout} range={r} focused={focusedOn('red', r)} />)}
         {shown?.kind === 'red' && <g className="preview"><RedRun layout={layout} range={shown.range} /></g>}

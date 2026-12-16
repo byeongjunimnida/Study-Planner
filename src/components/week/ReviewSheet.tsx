@@ -32,7 +32,7 @@ export function ReviewSheet({ week, scale }: { week: Week; scale: number }) {
             <Section title="칭찬할 점" value={week.praise} onSave={(praise) => void repo.updateWeek(monday, { praise })} />
             <Section title="반성할 점" value={week.reflect} onSave={(reflect) => void repo.updateWeek(monday, { reflect })} />
           </div>
-          <Section title="memo" className="lined" value={week.memo} onSave={(memo) => void repo.updateWeek(monday, { memo })} />
+          <Section title="memo" value={week.memo} onSave={(memo) => void repo.updateWeek(monday, { memo })} />
           <QuoteBox id={week.quoteId} />
         </div>
       </InkSurface>
@@ -47,9 +47,9 @@ function WeekTotal({ monday }: { monday: DateKey }) {
   return <strong className="week-total">{formatDuration(study)}</strong>;
 }
 
-function Section({ title, value, className, onSave }: { title: string; value: string; className?: string; onSave: (v: string) => void }) {
+function Section({ title, value, onSave }: { title: string; value: string; onSave: (v: string) => void }) {
   return (
-    <section className={`review ${className ?? ''}`}>
+    <section className="review">
       <div className="section-head">{title}</div>
       <AutoField multiline label={title} value={value} onSave={onSave} />
     </section>
