@@ -12,6 +12,8 @@ import { InkEraserContext, type InkEraser } from './inkEraser';
 const ERASER_RADIUS = 12;
 /** 저장 결과가 화면 데이터로 돌아올 때까지 임시 그림을 남겨 두는 시간 */
 const SETTLE_MS = 150;
+/** 종이를 키워도 그림판이 메모리를 너무 쓰지 않게 하는 선명도 한도 */
+const MAX_RATIO = 3;
 
 interface Draft {
   points: number[];
@@ -49,7 +51,7 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
 
   useLayoutEffect(() => {
     const el = canvas.current!;
-    const ratio = scale * (window.devicePixelRatio || 1);
+    const ratio = Math.min(MAX_RATIO, scale * (window.devicePixelRatio || 1));
     el.width = Math.round(width * ratio);
     el.height = Math.round(height * ratio);
     redraw.current = () => {

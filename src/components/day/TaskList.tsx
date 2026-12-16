@@ -16,7 +16,7 @@ import { CatCheckIcon, PlusIcon } from '../common/Icons';
 import { Popover } from '../common/Popover';
 import { LAST_CATEGORY, TaskEditor } from './TaskEditor';
 
-const ROWS = 7;
+const ROWS = 6;
 const TAP_SLOP_PX = 7;
 const LONG_PRESS_MS = 500;
 const MARK: Record<TaskStatus, string> = { none: '', done: '✓', partial: '△', failed: '✗' };

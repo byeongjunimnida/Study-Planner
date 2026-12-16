@@ -12,10 +12,15 @@ let lastBlocked = -Infinity;
 const blocked = new Set<number>();
 const penStartListeners = new Set<() => void>();
 
-/** S펜이 닿는 순간 알림(먼저 닿아 있던 손바닥의 길게 누르기 취소용) */
+/** 손가락이 하던 일을 멈춰야 할 때 알림: S펜이 닿는 순간, 또는 두 손가락 확대가 시작될 때 */
 export function onPenStart(fn: () => void) {
   penStartListeners.add(fn);
   return () => void penStartListeners.delete(fn);
+}
+
+/** 이미 닿아 있는 손가락의 탭·길게 누르기를 멈춘다. */
+export function cancelTouches() {
+  for (const fn of penStartListeners) fn();
 }
 
 export function installPalmGuard() {
@@ -31,7 +36,7 @@ export function installPalmGuard() {
     if (e.pointerType === 'pen') {
       penDown = true;
       lastPen = now();
-      for (const fn of penStartListeners) fn();
+      cancelTouches();
       return;
     }
     if (e.pointerType !== 'touch') return;

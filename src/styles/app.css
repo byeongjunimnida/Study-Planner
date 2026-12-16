@@ -1,6 +1,8 @@
 /* 색·폰트·간격 값은 tokens.ts에서 CSS 변수로 들어온다. */
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; }
+/* 어디서든 스크롤만 되고 화면 확대는 안 된다. input/zoomGuard.ts와 함께 동작 */
+html { touch-action: pan-x pan-y; }
 body {
   background: var(--color-desk); color: var(--color-text);
   font: var(--ui-font) / 1.4 var(--font-body);
@@ -48,6 +50,7 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
   background: var(--color-paper); box-shadow: 0 1px 10px var(--color-shadow);
 }
 .today-button { flex: none; background: var(--color-band); color: var(--color-band-text); font-weight: 600; }
+.zoom-lock { flex: none; padding: 0 12px; }
 .button-group { display: flex; gap: 4px; flex: none; }
 .tool-options { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--ui-gap); overflow-x: auto; scrollbar-width: none; }
 .tool-options .chips { flex-wrap: nowrap; }
@@ -98,6 +101,7 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 @keyframes turn-next { from { transform: translateX(7%); opacity: 0.2; } }
 @keyframes turn-prev { from { transform: translateX(-7%); opacity: 0.2; } }
 @media (prefers-reduced-motion: reduce) { .turn-next, .turn-prev { animation: none; } }
+.zoom-layer { position: absolute; inset: 0; transform-origin: 0 0; }
 .stage { position: absolute; inset: var(--ui-gap); display: flex; align-items: center; justify-content: center; }
 .stage-fit { flex: none; }
 .sheet { transform-origin: 0 0; background: var(--color-paper); border-radius: var(--paper-radius); box-shadow: 0 2px 14px var(--color-shadow); }
@@ -121,14 +125,14 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .goal .num { width: 56px; text-align: center; font-size: var(--paper-font-md); padding: 4px; }
 .goal .goal-text { flex: 1; min-width: 0; }
 
-.day-middle { display: grid; grid-template-columns: 500px 1fr; gap: 14px; height: 482px; margin: 12px 0; flex: none; }
+.day-middle { display: grid; grid-template-columns: 500px 1fr; gap: 14px; height: 424px; margin: 12px 0; flex: none; }
 .tasks { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--color-line); border-radius: 6px; overflow: hidden; }
 .task-grid { display: grid; grid-template-columns: 50px 1fr 62px; }
 .tasks .section-head { display: grid; padding: 0; align-items: center; border-radius: 0; }
 .tasks .section-head span:nth-child(3) { text-align: center; }
 .head-icon { display: flex; justify-content: center; }
 .head-icon .icon { width: 26px; height: 26px; stroke-width: 2; }
-.task-rows { height: 406px; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; }
+.task-rows { height: 348px; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; }
 .task-row { height: 58px; align-items: stretch; border-bottom: 1px solid var(--color-line-faint); }
 .task-row > * { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .task-row .dot-cell { touch-action: none; }

@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { installPalmGuard } from './input/palm';
+import { installZoomGuard } from './input/zoomGuard';
 import { watchToday } from './state/today';
 import { loadTools } from './state/tools';
 import './styles/app.css';
@@ -9,6 +10,7 @@ import { applyTokens } from './styles/tokens';
 
 applyTokens();
 installPalmGuard();
+installZoomGuard();
 watchToday();
 void loadTools();
 // 브라우저가 저장 공간을 임의로 비우지 않도록 요청한다(https에서만 동작).

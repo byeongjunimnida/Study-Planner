@@ -1,5 +1,6 @@
+import { raiseTimelineInk } from './migrate';
 import { spreadTemplate } from './template';
-import type { TemplateBlock } from './types';
+import type { Stroke, TemplateBlock } from './types';
 
 /** 백업에 담는 표와 각 표의 키 */
 export const BACKUP_TABLES = {
@@ -65,5 +66,7 @@ export function parseBackup(text: string, currentVersion: number): Backup {
       && new Set(rows.map((r) => r[key])).size === rows.length;
     if (!ok) throw new BackupError('백업 파일의 내용이 올바르지 않아 가져오지 않았어요.');
   }
+  // 6부터 하루 페이지의 시간표가 위로 올라갔다.
+  if (data.version < 6) data.tables.strokes = (data.tables.strokes as Stroke[]).map(raiseTimelineInk);
   return data as unknown as Backup;
 }

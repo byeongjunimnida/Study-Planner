@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie';
 import type {
   Category, Day, DayCells, Distraction, MonthlyGoal, PlanBlock, Quote, Setting, Settlement, Stroke, Task, TemplateBlock, Week, WeekdayBlock,
 } from '../domain/types';
+import { raiseTimelineInk } from '../domain/migrate';
 import { spreadTemplate } from '../domain/template';
 import { seedQuotes } from './quotes';
 import { seedCategories, seedDistractions } from './seed';
@@ -46,6 +47,10 @@ export class PlannerDB extends Dexie {
       await template.bulkAdd(spread);
     });
     this.version(5).stores({ settlements: 'id' });
+    this.version(6).upgrade(async (tx) => {
+      const strokes = tx.table<Stroke>('strokes');
+      await strokes.bulkPut((await strokes.toArray()).map(raiseTimelineInk));
+    });
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(seedCategories());
       tx.table('distractions').bulkAdd(seedDistractions());
