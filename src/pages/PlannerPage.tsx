@@ -69,7 +69,7 @@ function PlannerView({ page }: { page: Page }) {
   };
 
   const openExtended = (date: DateKey, from: string) => {
-    // ▸로 다음날을 처음 열 때도 템플릿을 적용한 뒤 보여준다.
+    // ▸로 다음날을 처음 열 때도 하루를 만든 뒤 보여준다.
     void repo.ensureDay(date).then(() => setExtended({ date, page: from }));
   };
   const first = pages[0]!;

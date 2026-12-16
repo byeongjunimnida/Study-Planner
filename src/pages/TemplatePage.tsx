@@ -63,7 +63,7 @@ export function TemplatePage() {
                   </button>
                 ))}
               </div>
-              <p className="template-hint">여기에 그린 계획은 새로 여는 {DAYS[day]}요일에 자동으로 들어가요. 이미 연 날짜는 바뀌지 않아요.</p>
+              <p className="template-hint">여기에 그린 계획은 {DAYS[day]}요일 하루 화면에서 [가져오기]를 누르면 들어가요.</p>
               <LocksContext value={locks}>
                 <Timeline key={day} layout={MAIN_LAYOUT} target={target} blocks={blocks} cells={NO_CELLS} />
               </LocksContext>
@@ -74,7 +74,7 @@ export function TemplatePage() {
       {asking && (
         <ConfirmDialog
           title={`${DAYS[day]}요일 템플릿 전체 지우기`}
-          message="이 요일의 템플릿에 그린 계획을 모두 지울까요? 이미 연 날짜의 계획은 그대로 남습니다."
+          message="이 요일의 템플릿에 그린 계획을 모두 지울까요? 이미 가져온 계획은 그대로 남습니다."
           confirmLabel="전체 지우기"
           onConfirm={() => void record(repo.clearTemplate(day))}
           onClose={() => setAsking(false)}

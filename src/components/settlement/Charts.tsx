@@ -32,7 +32,8 @@ export function Breakdown({ now, before, categories }: { now: Summary; before: S
         {KINDS.filter((k) => now[k.key]).map((k) => <span key={k.key} style={{ flexGrow: now[k.key], background: kindColor(k.key, categories) }} />)}
       </div>
       <ul className="kind-list">
-        {KINDS.map((k) => (
+        {/* 생활은 예전에 칠한 기록이 있는 달에만 보여준다. */}
+        {KINDS.filter((k) => k.key !== 'misc' || now.misc || before?.misc).map((k) => (
           <li key={k.key}>
             <span className="dot" style={{ background: kindColor(k.key, categories) }} />
             <span className="grow">{k.name}</span>

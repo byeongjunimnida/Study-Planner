@@ -63,10 +63,12 @@ export interface PlanBlock extends TemplateBlock {
   taskId: string | null;
 }
 
-/** 한 칸. 형광펜 색은 하나만 들어가고, 빨간 펜(딴짓)은 그 위에 겹칠 수 있다. */
+/** 한 칸. 형광펜(공부)과 붓(수면·여가)은 한 칸에 하나만 들어가고, 빨간 펜(딴짓)은 그 위에 겹칠 수 있다. */
 export interface Cell {
-  /** 형광펜 카테고리 */
+  /** 형광펜이나 붓의 카테고리 */
   cat?: string;
+  /** 여가를 칠하고 고른 항목(친구, 게임 등). 고르지 않았으면 없음 */
+  item?: string;
   /** 빨간 펜 딴짓 항목 */
   red?: string;
   /** 한 번에 그은 덩어리의 이름. 지우개는 덩어리째 지운다. */

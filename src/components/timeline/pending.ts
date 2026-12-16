@@ -1,4 +1,4 @@
-import { eraseCells, paintHighlight, paintRed } from '../../domain/paint';
+import { eraseCells, paintHighlight, paintRed, pourPaint } from '../../domain/paint';
 import { insertBlock } from '../../domain/plan';
 import type { CellLayer, CellMap, CellRange, TemplateBlock } from '../../domain/types';
 
@@ -7,7 +7,8 @@ import type { CellLayer, CellMap, CellRange, TemplateBlock } from '../../domain/
  * 연달아 그어도 앞의 것이 사라지지 않도록 여러 개를 쌓아 두고 저장된 내용 위에 겹쳐 보여준다.
  */
 export type PendingChange =
-  | { kind: 'paint'; layer: CellLayer; range: CellRange; value: string }
+  | { kind: 'paint'; layer: CellLayer; range: CellRange; value: string; item?: string }
+  | { kind: 'pour'; range: CellRange; value: string; item?: string }
   | { kind: 'erase'; layer: CellLayer; cells: number[] }
   | { kind: 'block'; block: TemplateBlock; /** 길이를 바꾸는 중인 원래 블록 */ replaces?: string }
   | { kind: 'eraseBlocks'; ids: string[] };
@@ -16,7 +17,8 @@ export type Pending = PendingChange & { key: number; /** 저장이 끝났는지 
 
 export function applyToCells(cells: CellMap, list: Pending[]): CellMap {
   return list.reduce((c, p) => {
-    if (p.kind === 'paint') return (p.layer === 'cat' ? paintHighlight : paintRed)(c, p.range, p.value, `pending-${p.key}`);
+    if (p.kind === 'paint') return (p.layer === 'cat' ? paintHighlight : paintRed)(c, p.range, p.value, `pending-${p.key}`, p.item);
+    if (p.kind === 'pour') return pourPaint(c, p.range, p.value, `pending-${p.key}`, p.item);
     return p.kind === 'erase' ? eraseCells(c, p.cells, p.layer) : c;
   }, cells);
 }
@@ -34,6 +36,9 @@ export function isSaved(p: Pending, cells: CellMap, blocks: TemplateBlock[]): bo
   switch (p.kind) {
     case 'paint':
       for (let i = p.range.start; i < p.range.end; i++) if (cells[i]?.[p.layer] !== p.value) return false;
+      return true;
+    case 'pour':
+      for (let i = p.range.start; i < p.range.end; i++) if (!cells[i]?.cat) return false;
       return true;
     case 'erase':
       return p.cells.every((i) => !cells[i]?.[p.layer]);

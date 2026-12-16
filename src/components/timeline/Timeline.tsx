@@ -10,9 +10,9 @@ import { cellAt, layoutRange, pointToTime, rowOrigin, snapRange, type GridLayout
 import { splitIntoRows } from '../../domain/label';
 import { cellRuns, chunkAt, eraseCells, runAt } from '../../domain/paint';
 import { blockAt, rangeForTask, resizeRange, type BlockEdge } from '../../domain/plan';
-import type { Category, CellLayer, CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
+import type { Category, CategoryKind, CellLayer, CellMap, CellRange, Task, TemplateBlock } from '../../domain/types';
 import { onPenStart } from '../../input/palm';
-import { useCategories, useCategoryMap } from '../../state/data';
+import { useCategories, useCategoryMap, useDistractions } from '../../state/data';
 import { record } from '../../state/history';
 import { LocksContext } from '../../state/locks';
 import { registerDropTarget, useTaskDrag } from '../../state/taskDrag';
@@ -22,11 +22,11 @@ import { Dialog } from '../common/Dialog';
 import { InkEraserContext } from '../paper/inkEraser';
 import { BlockPopover } from './BlockPopover';
 import { DistractionPopover } from './DistractionPopover';
-import { hasChoices, PlanChoicePopover } from './PlanChoicePopover';
+import { choicesOf, hasChoices, PlanChoicePopover } from './PlanChoicePopover';
 import { applyToBlocks, applyToCells, isSaved, type Pending, type PendingChange } from './pending';
-import { RedInfoPopover } from './RedInfoPopover';
+import { MarkInfoPopover } from './MarkInfoPopover';
 import { layoutSize } from './layouts';
-import { Bracket, GridLines, HighlightRun, Labels, RedRun } from './layers';
+import { Bracket, BrushRun, GridLines, HighlightRun, Labels, RedRun } from './layers';
 
 const TAP_SLOP_PX = 7;
 const LONG_PRESS_MS = 500;
@@ -46,12 +46,14 @@ interface Props {
 }
 
 type Preview =
-  | { kind: 'plan' | 'hl'; range: CellRange; color: string; /** 조절 중이라 원래 자리는 숨길 블록 */ blockId?: string }
+  | { kind: 'plan' | 'hl' | 'sleep' | 'leisure'; range: CellRange; color: string; /** 조절 중이라 원래 자리는 숨길 블록 */ blockId?: string }
   | { kind: 'red'; range: CellRange };
 
 /** 한 번 문지르는 동안의 지우개. 처음 닿은 곳의 맨 위 종류만 지운다. */
 interface Erasing {
   kind: 'ink' | CellLayer | 'plan' | null;
+  /** 'cat'일 때 처음 닿은 것의 종류. 공부·수면·여가는 따로 지워진다. */
+  painted?: CategoryKind;
   cells: Set<number>;
   blocks: Set<string>;
 }
@@ -71,6 +73,8 @@ interface Gesture {
   resize: { block: TemplateBlock; edge: BlockEdge } | null;
 }
 
+const isBrushed = (kind: CategoryKind | undefined): kind is 'sleep' | 'leisure' => kind === 'sleep' || kind === 'leisure';
+
 const samePreview = (a: Preview | null, b: Preview | null) =>
   a === b || (!!a && !!b && a.kind === b.kind && a.range.start === b.range.start && a.range.end === b.range.end);
 
@@ -79,6 +83,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const tools = useTools();
   const categories = useCategories();
   const categoryMap = useCategoryMap();
+  const distractions = useDistractions();
   const inkEraser = useContext(InkEraserContext);
   const locks = useContext(LocksContext);
   const size = layoutSize(layout);
@@ -89,11 +94,19 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [erasing, setErasing] = useState<Erasing | null>(null);
   const [openBlock, setOpenBlock] = useState<{ id: string; x: number; y: number } | null>(null);
-  const [openRed, setOpenRed] = useState<{ cell: number; x: number; y: number } | null>(null);
+  const [openMark, setOpenMark] = useState<{ cell: number; layer: CellLayer; x: number; y: number } | null>(null);
   const [redChoice, setRedChoice] = useState<{ range: CellRange; x: number; y: number } | null>(null);
-  const [planChoice, setPlanChoice] = useState<{ range: CellRange; category: Category; x: number; y: number } | null>(null);
+  /** 무엇인지 고르는 중인 계획이나 여가 */
+  const [planChoice, setPlanChoice] = useState<{ range: CellRange; category: Category; leisure: boolean; x: number; y: number } | null>(null);
   const [needCategory, setNeedCategory] = useState<{ task: Task; cell: number } | null>(null);
 
+  /** 그 칸에서 붓을 대면 칠해질 카테고리. 수면·여가 계획 위라면 그 계획, 아니면 고른 물감 */
+  const brushAt = (cell: number) => {
+    const planned = categoryMap.get(blockAt(blocks, cell)?.categoryId ?? '');
+    return isBrushed(planned?.kind) ? planned : categories.find((c) => c.kind === tools.brush);
+  };
+  const paintedAt = (cell: number) => categoryMap.get(currentCells[cell]?.cat ?? '')?.kind;
+  const paintLock = (kind: CategoryKind | undefined) => locks[isBrushed(kind) ? 'brush' : 'highlight'];
   const equipped = tools.categoryId ? categoryMap.get(tools.categoryId) : undefined;
 
   const toPaper = useCallback((clientX: number, clientY: number) => {
@@ -186,14 +199,16 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       const block = blockAt(blocks, cell);
       // 잠긴 종류는 없는 것처럼 지나치고 그 아래 것을 본다.
       into.kind ??= currentCells[cell]?.red && !locks.red ? 'red'
-        : currentCells[cell]?.cat && !locks.highlight ? 'cat'
+        : currentCells[cell]?.cat && !paintLock(paintedAt(cell)) ? 'cat'
         : block && !locks.plan ? 'plan' : null;
+      if (into.kind === 'cat' && !into.cells.size) into.painted = paintedAt(cell);
+      if (into.kind === 'cat' && into.painted !== paintedAt(cell)) continue;
       if (into.kind === 'plan' && block) into.blocks.add(block.id);
       else if ((into.kind === 'red' || into.kind === 'cat') && !into.cells.has(cell)) {
         for (const c of chunkAt(currentCells, cell, into.kind)) into.cells.add(c);
       }
     }
-    setErasing({ kind: into.kind, cells: new Set(into.cells), blocks: new Set(into.blocks) });
+    setErasing({ ...into, cells: new Set(into.cells), blocks: new Set(into.blocks) });
   };
   const commitErase = (e: Erasing) => {
     const { kind } = e;
@@ -220,15 +235,16 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     const task = date && tools.taskId ? await db.tasks.get(tools.taskId) : undefined;
     return repo.addBlock(target, range, id, task?.text ?? name, task?.id ?? null);
   };
-  const commitChoice = (range: CellRange, { id }: Category, label: string) => {
-    save({ kind: 'block', block: { id: newId(), ...range, categoryId: id, label } }, repo.addBlock(target, range, id, label));
+  const commitChoice = ({ range, category: { id, name }, leisure: painted }: NonNullable<typeof planChoice>, label: string) => {
+    if (painted) highlight(range, id, label === name ? undefined : label);
+    else save({ kind: 'block', block: { id: newId(), ...range, categoryId: id, label } }, repo.addBlock(target, range, id, label));
     setPreview(null);
   };
 
   // 항목을 고르지 않은 채 화면을 떠나도 그은 것은 남긴다.
   const pendingChoice = useRef<(() => void) | null>(null);
   pendingChoice.current = redChoice ? () => commitRed(redChoice.range, DEFAULT_DISTRACTION)
-    : planChoice ? () => commitChoice(planChoice.range, planChoice.category, planChoice.category.name)
+    : planChoice ? () => commitChoice(planChoice, planChoice.category.name)
     : null;
   useEffect(() => () => pendingChoice.current?.(), []);
   /** 점이 블록 가장자리에 있으면 어느 블록의 어느 쪽인지 */
@@ -247,8 +263,8 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     return null;
   };
 
-  const highlight = (range: CellRange, categoryId: string) => {
-    if (date) save({ kind: 'paint', layer: 'cat', range, value: categoryId }, repo.highlight(date, range, categoryId));
+  const highlight = (range: CellRange, categoryId: string, item?: string) => {
+    if (date) save({ kind: 'paint', layer: 'cat', range, value: categoryId, item }, repo.highlight(date, range, categoryId, item));
   };
 
   const previewFor = (g: Gesture): Preview | null => {
@@ -259,6 +275,10 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     }
     const range = snapRange(g.from, g.last, limit);
     if (tools.tool === 'red') return { kind: 'red', range };
+    if (tools.tool === 'brush') {
+      const paint = brushAt(cellAt(g.from));
+      return paint ? { kind: isBrushed(paint.kind) ? paint.kind : 'leisure', range, color: paint.color } : null;
+    }
     if (!equipped) return null;
     if (tools.tool === 'plan') return { kind: 'plan', range, color: equipped.color };
     if (tools.tool === 'highlight') return { kind: 'hl', range, color: equipped.color };
@@ -283,7 +303,8 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     }
     if (tools.tool === 'highlight' && date) {
       const block = blockAt(blocks, cellAt(from));
-      if (block) {
+      // 형광펜은 공부 계획만 통째로 칠한다.
+      if (block && categoryMap.get(block.categoryId)?.kind === 'study') {
         g.timer = window.setTimeout(() => {
           gesture.current = null;
           navigator.vibrate?.(15);
@@ -324,7 +345,15 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     if (!g.moved) {
       const cell = cellAt(g.from);
       const block = g.resize?.block ?? blockAt(blocks, cell);
-      if (cells[cell]?.red) setOpenRed({ cell, x: e.clientX, y: e.clientY });
+      const at = { x: e.clientX, y: e.clientY };
+      const planned = block && categoryMap.get(block.categoryId);
+      if (date && g.draws && tools.tool === 'brush' && block && planned && isBrushed(planned.kind) && !currentCells[cell]?.cat) {
+        // 수면이나 여가 계획을 누르면 그 계획만큼 한 번에 긋는다. 여가 항목은 계획의 라벨을 따른다.
+        const range = { start: block.start, end: block.end };
+        const item = planned.kind === 'leisure' ? choicesOf(planned).find((c) => c === block.label) : undefined;
+        save({ kind: 'pour', range, value: planned.id, item }, repo.pour(date, range, planned.id, item));
+      } else if (cells[cell]?.red) setOpenMark({ cell, layer: 'red', ...at });
+      else if (isBrushed(paintedAt(cell))) setOpenMark({ cell, layer: 'cat', ...at });
       else if (block) setOpenBlock({ id: block.id, x: e.clientX, y: e.clientY });
       return;
     }
@@ -342,7 +371,12 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     const hasTask = !!date && !!tools.taskId;
     if (p?.kind === 'plan' && !g.resize && hasChoices(equipped) && !hasTask) {
       setPreview(p);
-      setPlanChoice({ range: p.range, category: equipped, x, y });
+      setPlanChoice({ range: p.range, category: equipped, leisure: false, x, y });
+      return;
+    }
+    if (p?.kind === 'leisure') {
+      setPreview(p);
+      setPlanChoice({ range: p.range, category: brushAt(cellAt(g.from))!, leisure: true, x, y });
       return;
     }
     setPreview(null);
@@ -357,7 +391,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       const label = hasTask ? '' : equipped!.name;
       const block = { id: newId(), ...p.range, categoryId: equipped!.id, label };
       save({ kind: 'block', block }, drawPlan(p.range, equipped!));
-    } else highlight(p.range, equipped!.id);
+    } else highlight(p.range, (p.kind === 'sleep' ? brushAt(cellAt(g.from)) : equipped)!.id);
   };
 
   // 손바닥이나 시스템 동작으로 입력이 끊겨도 이미 그은 것은 버리지 않는다.
@@ -382,10 +416,12 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     () => currentBlocks.filter((b) => b.id !== resizing && !(kind === 'plan' && erasing!.blocks.has(b.id))),
     [currentBlocks, erasing, kind, resizing],
   );
-  const redRun = openRed && runAt(cells, openRed.cell, 'red');
-  const redBlock = openRed && blockAt(blocks, openRed.cell);
+  const markRun = openMark && runAt(cells, openMark.cell, openMark.layer);
+  const painted = markRun && categoryMap.get(markRun.value);
+  const markBlock = openMark && blockAt(blocks, openMark.cell);
+  const focusedOn = (layer: CellLayer, r: CellRange) => openMark?.layer === layer && !!markRun && r.start < markRun.end && r.end > markRun.start;
   /** 탭한 쪽 열에서 그 구간이 차지하는 위아래 화면 좌표 */
-  const redBounds = (run: CellRange, cell: number) => {
+  const markBounds = (run: CellRange, cell: number) => {
     const r = svg.current!.getBoundingClientRect();
     const scale = r.height / size.height;
     const tapped = rowOrigin(layout, Math.floor(cell / 6))!;
@@ -400,7 +436,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     <>
       <svg
         ref={svg}
-        className={`timeline ${redRun ? 'focusing' : ''}`}
+        className={`timeline ${markRun ? 'focusing' : ''}`}
         width={size.width}
         height={size.height}
         viewBox={`0 0 ${size.width} ${size.height}`}
@@ -410,11 +446,15 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
         onPointerCancel={onPointerCancel}
       >
         <GridLines layout={layout} />
-        {highlights.map((r) => (
-          <HighlightRun key={r.start} layout={layout} range={r} color={categoryMap.get(r.value)?.color ?? 'transparent'} />
-        ))}
+        {highlights.map((r) => {
+          const c = categoryMap.get(r.value);
+          const color = c?.color ?? 'transparent';
+          if (isBrushed(c?.kind)) return <BrushRun key={r.start} kind={c.kind} layout={layout} range={r} color={color} focused={focusedOn('cat', r)} />;
+          return <HighlightRun key={r.start} layout={layout} range={r} color={color} />;
+        })}
+        {(shown?.kind === 'sleep' || shown?.kind === 'leisure') && <g className="preview"><BrushRun kind={shown.kind} layout={layout} range={shown.range} color={shown.color} /></g>}
         {shown?.kind === 'hl' && <g className="preview"><HighlightRun layout={layout} range={shown.range} color={shown.color} /></g>}
-        {reds.map((r) => <RedRun key={r.start} layout={layout} range={r} focused={!!redRun && r.start < redRun.end && r.end > redRun.start} />)}
+        {reds.map((r) => <RedRun key={r.start} layout={layout} range={r} focused={focusedOn('red', r)} />)}
         {shown?.kind === 'red' && <g className="preview"><RedRun layout={layout} range={shown.range} /></g>}
         {shownBlocks.map((b) => (
           <Bracket
@@ -438,13 +478,15 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
           onClose={() => setOpenBlock(null)}
         />
       )}
-      {redRun && openRed && (
-        <RedInfoPopover
-          x={openRed.x}
-          {...redBounds(redRun, openRed.cell)}
-          run={redRun}
-          onOpenBlock={redBlock ? () => { setOpenRed(null); setOpenBlock({ id: redBlock.id, x: openRed.x, y: openRed.y }); } : undefined}
-          onClose={() => setOpenRed(null)}
+      {markRun && openMark && (
+        <MarkInfoPopover
+          x={openMark.x}
+          {...markBounds(markRun, openMark.cell)}
+          run={markRun}
+          name={openMark.layer === 'red' ? distractions.find((d) => d.id === markRun.value)?.name ?? '그냥' : markRun.item ?? painted?.name ?? ''}
+          color={openMark.layer === 'red' ? 'var(--color-red)' : painted?.color ?? 'transparent'}
+          onOpenBlock={markBlock ? () => { setOpenMark(null); setOpenBlock({ id: markBlock.id, x: openMark.x, y: openMark.y }); } : undefined}
+          onClose={() => setOpenMark(null)}
         />
       )}
       {redChoice && (
@@ -461,9 +503,10 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
         <PlanChoicePopover
           x={planChoice.x}
           y={planChoice.y}
+          title={planChoice.leisure ? '무엇을 했나요?' : '무엇을 할 건가요?'}
           category={planChoice.category}
           onChoose={(label) => {
-            commitChoice(planChoice.range, planChoice.category, label);
+            commitChoice(planChoice, label);
             setPlanChoice(null);
           }}
         />

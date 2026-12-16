@@ -42,6 +42,7 @@ const toolColor = {
   wood: '#F3DFBF',
   highlighterBody: '#CFE0A3',
   redBody: '#E58B82',
+  brushBody: '#B98F68',
   rubber: '#F3B9B4',
   eraserSleeve: '#FBF7EC',
 } as const;

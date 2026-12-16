@@ -29,22 +29,23 @@ describe('저장소', () => {
     expect(await db.distractions.count()).toBe(5);
   });
 
-  it('같은 날을 동시에 열어도 템플릿은 한 번만 적용된다', async () => {
+  it('새 날짜를 열어도 템플릿은 들어가지 않고, 가져오기를 눌러야 그 요일 것이 들어간다', async () => {
     await repo.addBlock(WED, { start: 0, end: 36 }, 'sleep');
     await Promise.all([repo.ensureDay(D), repo.ensureDay(D)]);
-    await repo.ensureDay(D);
+    expect(await blocks()).toEqual([]);
+    const changes = await repo.importTemplate(D);
     expect(await blocks()).toEqual([[0, 36, 'sleep']]);
+    expect(await repo.importTemplate(D)).toEqual([]);
+    await revert(db, changes, 'undo');
+    expect(await blocks()).toEqual([]);
   });
 
-  it('템플릿을 나중에 고쳐도 이미 만든 날은 그대로, 지운 블록도 되살아나지 않는다', async () => {
+  it('템플릿을 나중에 고쳐도 이미 가져온 날은 그대로다', async () => {
     await repo.addBlock(WED, { start: 0, end: 36 }, 'sleep');
-    await repo.ensureDay(D);
+    await repo.importTemplate(D);
     await repo.addBlock(WED, { start: 42, end: 45 }, 'misc');
-    const [b] = await db.planBlocks.toArray();
-    await repo.removeBlocks({ date: D }, [b!.id]);
-    await repo.ensureDay(D);
-    expect(await blocks()).toEqual([]);
-    await repo.ensureDay('2026-12-23');
+    expect(await blocks()).toEqual([[0, 36, 'sleep']]);
+    await repo.importTemplate('2026-12-23');
     expect(await blocks('2026-12-23')).toEqual([[0, 36, 'sleep'], [42, 45, 'misc']]);
   });
 
@@ -220,12 +221,12 @@ describe('요일별 템플릿과 초기화', () => {
     await repo.addBlock(WED, r, 'misc');
     await repo.addBlock({ weekday: 3 }, r, 'sleep');
     await repo.clearTemplate(2);
-    await repo.ensureDay(D);
-    await repo.ensureDay('2026-12-17');
+    await repo.importTemplate(D);
+    await repo.importTemplate('2026-12-17');
     expect([await blocks(D), await blocks('2026-12-17')]).toEqual([[], [[60, 66, 'sleep']]]);
   });
 
-  it('이번 주만, 이번 달만 지우고 다시 열면 템플릿이 들어간다', async () => {
+  it('이번 주만, 이번 달만 지우고 템플릿은 남는다', async () => {
     const stroke = { width: 'thin' as const, color: '#000', points: [1, 1, 1] };
     for (const d of ['2026-11-30', '2026-12-13', D]) {
       await repo.ensureDay(d);
@@ -245,6 +246,7 @@ describe('요일별 템플릿과 초기화', () => {
     expect(await counts()).toEqual([2, 2, 2, 4, 2, 1]);
     expect((await db.settings.toArray()).map((s) => s.key).sort()).toEqual(['lastCategory', 'locks:2026-11-30', 'locks:2026-12-13']);
     await repo.ensureDay(D);
+    await repo.importTemplate(D);
     expect(await blocks(D)).toEqual([[60, 66, 'misc']]);
 
     // 11월 30일은 다른 달이라 그날의 기록도, 걸친 주의 총평도 남는다.

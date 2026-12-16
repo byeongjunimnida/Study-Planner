@@ -51,6 +51,8 @@ export class PlannerDB extends Dexie {
       const strokes = tx.table<Stroke>('strokes');
       await strokes.bulkPut((await strokes.toArray()).map(raiseTimelineInk));
     });
+    // 칸에 여가 항목이 생겼다. 예전 앱이 새 백업을 잘못 읽지 않도록 번호만 올린다.
+    this.version(7).stores({});
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(seedCategories());
       tx.table('distractions').bulkAdd(seedDistractions());

@@ -67,6 +67,16 @@ export const HighlighterIcon = ({ tip }: { tip?: string }) => (
   </Upright>
 );
 
+/** 물감을 묻힌 붓 */
+export const BrushIcon = ({ tip }: { tip?: string }) => (
+  <Upright>
+    <path style={{ fill: tip }} className="tip" d="M15 1C17 7 22 10 21.500 16 21 19 18.500 21 15 21s-6-2-6.500-5C8 10 13 7 15 1Z" />
+    <path className="shine" d="M13 8c-2 3-3 5-2.500 8" />
+    <path className="steel" d="M10 20h10l1 10H9Z" />
+    <path className="brush-body" d="M9 30h12v20H9Z" />
+  </Upright>
+);
+
 export const RedPenIcon = () => (
   <Upright>
     <path className="red-tip" d="M11 4h8v10h-8Z" />

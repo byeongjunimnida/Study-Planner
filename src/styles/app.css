@@ -76,6 +76,7 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .tool-icon .plan-body { fill: var(--tool-plan-body); }
 .tool-icon .wood { fill: var(--tool-wood); }
 .tool-icon .hl-body { fill: var(--tool-highlighter-body); }
+.tool-icon .brush-body { fill: var(--tool-brush-body); }
 .tool-icon .red-tip { fill: var(--color-red); }
 .tool-icon .red-body { fill: var(--tool-red-body); }
 .tool-icon .rubber { fill: var(--tool-rubber); }
@@ -144,9 +145,10 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .task-row .task-text { justify-content: flex-start; gap: 8px; }
 .task-row.equipped { background: var(--color-band); box-shadow: inset 5px 0 0 var(--color-accent); font-weight: 600; }
 .task-row.blank .icon { width: 20px; height: 20px; }
-.base-palette { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 6px; background: var(--color-field); }
+.base-palette { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 6px; padding: 4px 6px; background: var(--color-field); }
 .base-palette button { min-height: 0; padding: 0; gap: 8px; border-radius: 8px; background: none; font-size: var(--paper-font-sm); }
 .base-palette button[aria-pressed='true'] { background: var(--color-band); box-shadow: inset 0 0 0 2px var(--color-accent); }
+.base-palette .import-template { padding: 0 10px; background: var(--color-paper); color: var(--color-text-muted); font-size: var(--paper-font-xs); }
 .base-palette .dot { width: 20px; height: 20px; }
 .task-row.blank { color: var(--color-text-muted); }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -196,11 +198,14 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .timeline .plan-fill { stroke: none; opacity: 0.18; }
 .timeline .preview { opacity: 0.75; pointer-events: none; }
 .timeline .bracket .handle { stroke: none; fill: var(--color-accent); opacity: 0.45; }
+/* 여가는 원래 색이 밝아서 조금 더 진하게 깔아야 비슷하게 보인다. */
+.timeline .brushed.sleep rect { opacity: 0.1; }
+.timeline .brushed.leisure rect { opacity: 0.22; }
 .timeline .red-base { fill: var(--color-red); opacity: 0.16; }
 .timeline .red-stripe { fill: var(--color-red); opacity: 0.38; }
 /* 탭한 빨간 펜만 또렷하게, 나머지 표시는 흐리게 */
 .timeline .highlight, .timeline .bracket, .timeline .red-mark { transition: opacity 0.2s; }
-.timeline.focusing .highlight, .timeline.focusing .bracket, .timeline.focusing .red-mark:not(.focused) { opacity: 0.3; }
+.timeline.focusing .highlight:not(.focused), .timeline.focusing .bracket, .timeline.focusing .red-mark:not(.focused) { opacity: 0.3; }
 .timeline .focused .red-base { opacity: 0.3; }
 .timeline .focused .red-stripe { opacity: 0.85; }
 .timeline .red-outline { fill: none; stroke: var(--color-red); stroke-width: 4; }
@@ -215,14 +220,15 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .extended-head .chip { flex: none; min-height: 42px; }
 
 /* ── 작은 창 ── */
-.red-info { display: flex; align-items: center; gap: 12px; }
-.red-info strong { display: block; font-size: 19px; line-height: 1.3; }
-.red-info small { color: var(--color-text-muted); font-size: var(--ui-font-sm); }
-.red-chip { width: 10px; align-self: stretch; border-radius: 5px; background: var(--color-red); }
+.mark-info { display: flex; align-items: center; gap: 12px; }
+.mark-info strong { display: block; font-size: 19px; line-height: 1.3; }
+.mark-info small { color: var(--color-text-muted); font-size: var(--ui-font-sm); }
+.mark-chip { width: 10px; align-self: stretch; border-radius: 5px; }
 .popover-layer { position: fixed; inset: 0; z-index: 40; }
 .popover { position: fixed; max-width: min(420px, calc(100vw - 16px)); padding: var(--ui-pad); border-radius: var(--ui-radius); background: var(--color-paper); box-shadow: 0 6px 28px var(--color-shadow); border: 1px solid var(--color-line); }
 .popover-head { display: flex; align-items: center; gap: 6px; margin-bottom: var(--ui-gap); color: var(--color-text-muted); }
 .inline-form { display: flex; gap: var(--ui-gap); }
+.notice { max-width: 300px; line-height: 1.5; word-break: keep-all; }
 .menu { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
 .menu button { justify-content: flex-start; background: none; }
 .dialog-layer { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: 24px 16px; background: var(--color-backdrop); overflow: auto; }
@@ -233,6 +239,9 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .form-part { display: flex; flex-direction: column; gap: 6px; font-size: var(--ui-font-sm); color: var(--color-text-muted); }
 .form-part .chip { font-size: var(--ui-font); }
 .dialog label .field { min-height: 48px; font-size: 17px; color: var(--color-text); }
+.bracket-input { display: flex; gap: 8px; }
+.bracket-input .field { flex: 1; min-width: 0; color: var(--color-text); font-size: var(--ui-font); }
+.bracket-input button { flex: none; width: 60px; font-weight: 600; letter-spacing: 2px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--ui-gap); margin-top: var(--ui-gap); }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatches > * { width: 42px; height: 42px; min-height: 0; padding: 0; border-radius: 50%; }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { repo } from '../../db/repo';
 import { cleanLabel } from '../../domain/label';
 import type { Category, DateKey, Task } from '../../domain/types';
+import { BracketInput } from '../common/BracketInput';
 import { CategoryChips } from '../common/CategoryChips';
 import { ColorPicker } from '../common/ColorPicker';
 import { Dialog } from '../common/Dialog';
@@ -48,10 +49,10 @@ export function TaskEditor({ date, task, defaultCategory, categories, onClose }:
   return (
     <Dialog title={task ? '할 일 수정' : '할 일 추가'} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <label>
-          내용
-          <input className="field" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-        </label>
+        <div className="form-part">
+          <span>내용</span>
+          <BracketInput value={text} onChange={setText} />
+        </div>
         <div className="form-part">
           <span>카테고리</span>
           <CategoryChips categories={categories} selected={newColor ? null : categoryId} onSelect={choose} />

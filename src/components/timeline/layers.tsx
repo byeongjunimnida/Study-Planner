@@ -89,6 +89,15 @@ export const HighlightRun = memo(function HighlightRun({ layout, range, color }:
   );
 }, sameMark);
 
+/** 붓으로 남긴 수면·여가. 칸 배경에 그 색을 아주 옅게 깔아 공부 기록보다 튀지 않는다. */
+export const BrushRun = memo(function BrushRun({ layout, range, color, kind, focused }: MarkProps & { kind: 'sleep' | 'leisure'; focused?: boolean }) {
+  return (
+    <g className={`highlight brushed ${kind} ${focused ? 'focused' : ''}`} fill={color}>
+      {boxes(layout, range).map((b) => <rect key={b.start} x={b.x} y={b.y} width={b.w} height={layout.rowH} />)}
+    </g>
+  );
+}, sameMark);
+
 /** 칸을 가득 채우는 옅은 빗금. 아래의 형광펜과 글씨가 비쳐 보인다. */
 export const RedRun = memo(function RedRun({ layout, range, focused }: Omit<MarkProps, 'color'> & { focused?: boolean }) {
   const id = useId();

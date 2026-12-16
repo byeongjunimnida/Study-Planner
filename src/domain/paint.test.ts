@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { cellRuns, chunkAt, eraseCells, paintHighlight, paintRed, runAt } from './paint';
+import { cellRuns, chunkAt, eraseCells, paintHighlight, paintRed, pourPaint, runAt } from './paint';
 
 const r = (start: number, end: number) => ({ start, end });
+
+it('붓으로 부으면 칠하지 않은 칸만 채운다', () => {
+  const c = pourPaint(paintRed(paintHighlight({}, { start: 0, end: 3 }, 'eng', 'a'), { start: 5, end: 6 }, 'game'), { start: 0, end: 6 }, 'sleep', 'm');
+  expect([0, 2, 3, 5].map((i) => c[i]!.cat)).toEqual(['eng', 'eng', 'sleep', 'sleep']);
+  expect(c[5]!.red).toBe('game');
+  expect(pourPaint(c, { start: 0, end: 6 }, 'sleep')).toBe(c);
+});
+
+it('여가 항목이 다르면 이어 칠해도 따로 나뉘고, 지우면 항목도 사라진다', () => {
+  const c = paintHighlight(paintHighlight({}, { start: 0, end: 3 }, 'rest', 'a', '게임'), { start: 3, end: 6 }, 'rest', 'b', '웹툰');
+  expect(cellRuns(c, { start: 0, end: 6 }, 'cat')).toMatchObject([{ end: 3, item: '게임' }, { start: 3, item: '웹툰' }]);
+  expect(runAt(c, 4, 'cat')).toMatchObject({ start: 3, end: 6, item: '웹툰' });
+  expect(eraseCells(c, [0, 1, 2, 3, 4, 5], 'cat')).toEqual({});
+  expect(paintHighlight(c, { start: 0, end: 3 }, 'eng', 'x')[0]).toEqual({ cat: 'eng', catMark: 'x' });
+});
 
 describe('형광펜과 빨간 펜', () => {
   it('칠하는 순서와 상관없이 한 칸에 겹칠 수 있다', () => {

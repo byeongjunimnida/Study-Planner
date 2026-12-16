@@ -23,7 +23,7 @@ export function useSharedLocks(pages: string[]): Locks {
   const rows = useLiveQuery(() => db.settings.bulkGet(pages.map(keyOf)), [pages.join()]);
   if (!rows?.length) return NONE;
   const all = (tool: LockTool) => rows.every((r) => (r?.value as Locks | undefined)?.[tool]);
-  return { pen: all('pen'), plan: all('plan'), highlight: all('highlight'), red: all('red') };
+  return { pen: all('pen'), plan: all('plan'), highlight: all('highlight'), brush: all('brush'), red: all('red') };
 }
 
 export async function setLock(pages: string[], tool: LockTool, locked: boolean) {

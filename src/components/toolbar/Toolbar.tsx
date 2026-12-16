@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { useCategories } from '../../state/data';
 import { redoLast, undoLast, useHistory } from '../../state/history';
 import { setLock, useSharedLocks } from '../../state/locks';
-import { setTools, useTools, type Tool } from '../../state/tools';
+import { equip, setTools, useTools, type Tool } from '../../state/tools';
 import { CategoryChips } from '../common/CategoryChips';
-import { EraserIcon, HighlighterIcon, LockIcon, PenIcon, PlanPenIcon, RedoIcon, RedPenIcon, UndoIcon } from '../common/Icons';
+import { BrushIcon, EraserIcon, HighlighterIcon, LockIcon, PenIcon, PlanPenIcon, RedoIcon, RedPenIcon, UndoIcon } from '../common/Icons';
 
 interface Props {
   left?: ReactNode;
@@ -21,12 +21,15 @@ export function Toolbar({ left, right, planOnly, pages }: Props) {
   const history = useHistory();
   const locks = useSharedLocks(pages);
   const current = categories.find((c) => c.id === state.categoryId);
+  const study = categories.find((c) => c.id === state.studyId);
+  const paint = categories.find((c) => c.kind === state.brush);
   const usesColor = state.tool === 'plan' || state.tool === 'highlight';
 
   const tools: { tool: Tool; name: string; icon: ReactNode }[] = [
     { tool: 'pen', name: '일반 펜', icon: <PenIcon /> },
     { tool: 'plan', name: '계획 펜', icon: <PlanPenIcon tip={current?.color} /> },
-    { tool: 'highlight', name: '형광펜', icon: <HighlighterIcon tip={current?.color} /> },
+    { tool: 'highlight', name: '형광펜(공부)', icon: <HighlighterIcon tip={study?.color} /> },
+    { tool: 'brush', name: '붓(수면·여가)', icon: <BrushIcon tip={paint?.color} /> },
     { tool: 'red', name: '빨간 펜(딴짓)', icon: <RedPenIcon /> },
     { tool: 'eraser', name: '지우개', icon: <EraserIcon /> },
   ];
@@ -66,7 +69,7 @@ export function Toolbar({ left, right, planOnly, pages }: Props) {
           <span className="current-color"><span className="dot" style={{ background: current.color }} />{current.name}</span>
         )}
         {state.tool === 'plan' && planOnly && (
-          <CategoryChips categories={categories} selected={state.categoryId} onSelect={(categoryId) => setTools({ categoryId })} />
+          <CategoryChips categories={categories} selected={state.categoryId} onSelect={(id) => equip(categories.find((c) => c.id === id)!)} />
         )}
       </div>
       {right}

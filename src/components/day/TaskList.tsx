@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { repo } from '../../db/repo';
 import { db } from '../../db/schema';
+import { weekdayIndex, weekdayLabel } from '../../domain/date';
 import { nextStatus } from '../../domain/tasks';
 import type { DateKey, Task, TaskStatus } from '../../domain/types';
 import { onPenStart } from '../../input/palm';
@@ -45,6 +46,7 @@ export function TaskList({ date }: { date: DateKey }) {
   const list = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const [menu, setMenu] = useState<{ task: Task; x: number; y: number } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; x: number; y: number } | null>(null);
   const [editing, setEditing] = useState<{ task: Task | null } | null>(null);
   const [picking, setPicking] = useState<Task | null>(null);
   usePenScrollGuard(list);
@@ -62,7 +64,7 @@ export function TaskList({ date }: { date: DateKey }) {
   const tap = (task: Task | null, part: Part) => {
     if (!task) setEditing({ task: null });
     else if (part === 'check') void repo.updateTask(task.id, { status: nextStatus(task.status) });
-    else if (task.categoryId) equip(task.categoryId, task.id);
+    else if (task.categoryId && categoryMap.has(task.categoryId)) equip(categoryMap.get(task.categoryId)!, task.id);
     else setPicking(task);
   };
 
@@ -105,6 +107,15 @@ export function TaskList({ date }: { date: DateKey }) {
     gesture.current = null;
     if (g.state === 'drag') dropTask({ task: g.task!, x: e.clientX, y: e.clientY });
     else if (g.state === 'press') tap(g.task, g.part);
+  };
+
+  const importTemplate = async (x: number, y: number) => {
+    const saved = repo.importTemplate(date);
+    await record(saved);
+    if ((await saved).length) return;
+    const day = weekdayIndex(date);
+    const empty = !(await db.templateBlocks.filter((b) => b.day === day).count());
+    setNotice({ x, y, text: empty ? `${weekdayLabel(date)}요일 템플릿이 비어 있어요. 설정에서 만들 수 있어요.` : '템플릿이 이미 모두 들어 있어요.' });
   };
 
   const fallback = categories.find((c) => c.kind === 'study')?.id ?? null;
@@ -154,18 +165,22 @@ export function TaskList({ date }: { date: DateKey }) {
         ))}
       </div>
 
-      {/* 할 일이 아닌 시간(수면·여가·생활)을 칠할 때 쓰는 색 */}
+      {/* 할 일이 아닌 시간(수면·여가·생활)의 계획을 그릴 때 쓰는 색 */}
       <div className="base-palette">
         {categories.filter((c) => c.kind !== 'study').map((c) => (
           <button
-            key={c.id} type="button" aria-pressed={usesColor && !tools.taskId && tools.categoryId === c.id}
-            onClick={() => equip(c.id)}
+            key={c.id} type="button" aria-pressed={tools.tool === 'brush' ? tools.brush === c.kind : usesColor && !tools.taskId && tools.categoryId === c.id}
+            onClick={() => equip(c)}
           >
             <span className="dot" style={{ background: c.color }} />{c.name}
           </button>
         ))}
+        <button type="button" className="import-template" aria-label="기본 템플릿 가져오기" onClick={(e) => void importTemplate(e.clientX, e.clientY)}>가져오기</button>
       </div>
 
+      {notice && (
+        <Popover x={notice.x} y={notice.y} onClose={() => setNotice(null)}><p className="notice">{notice.text}</p></Popover>
+      )}
       {menu && (
         <Popover x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <div className="menu">
@@ -189,7 +204,7 @@ export function TaskList({ date }: { date: DateKey }) {
             categories={categories} selected={null}
             onSelect={(id) => {
               void repo.updateTask(picking.id, { categoryId: id });
-              equip(id, picking.id);
+              equip(categoryMap.get(id)!, picking.id);
               setPicking(null);
             }}
           />
