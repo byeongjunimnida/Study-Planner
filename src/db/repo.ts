@@ -4,6 +4,7 @@ import { addDays } from '../domain/date';
 import { eraseCells, paintHighlight, paintRed, sameCell } from '../domain/paint';
 import { insertBlock, resizeRange, type BlockEdge } from '../domain/plan';
 import { pickQuote } from '../domain/quote';
+import type { ResetScope } from '../domain/reset';
 import { carryToNextDay, nextOrder } from '../domain/tasks';
 import { instantiateTemplate } from '../domain/template';
 import type { Category, CellLayer, CellMap, CellRange, DateKey, Day, MonthKey, PlanBlock, Stroke, Task, TemplateBlock, Week } from '../domain/types';
@@ -13,8 +14,8 @@ import { db as appDb, type PlannerDB } from './schema';
 
 const TABLE_NAMES = Object.keys(BACKUP_TABLES) as BackupTable[];
 
-/** 계획을 그리는 곳: 특정 날짜 또는 기본 템플릿 */
-export type PlanTarget = { date: DateKey } | 'template';
+/** 계획을 그리는 곳: 특정 날짜 또는 요일별 기본 템플릿 */
+export type PlanTarget = { date: DateKey } | { weekday: number };
 
 export function createRepo(db: PlannerDB) {
   const cellsOf = async (date: DateKey) => (await db.dayCells.get(date))?.cells ?? {};
@@ -35,9 +36,10 @@ export function createRepo(db: PlannerDB) {
     fn: <T extends TemplateBlock>(blocks: T[], make: (b: TemplateBlock, taskId: string | null) => T) => T[],
   ): Promise<Change[]> {
     return commit(db, async () => {
-      if (target === 'template') {
-        const before = await db.templateBlocks.toArray();
-        return diffRows('templateBlocks', before, fn(before, (b) => b));
+      if ('weekday' in target) {
+        const day = target.weekday;
+        const before = await db.templateBlocks.filter((b) => b.day === day).toArray();
+        return diffRows('templateBlocks', before, fn(before, (b) => ({ ...b, day })));
       }
       const before = await db.planBlocks.where('date').equals(target.date).toArray();
       const make = (b: TemplateBlock, taskId: string | null): PlanBlock => ({ ...b, date: target.date, taskId });
@@ -114,7 +116,7 @@ export function createRepo(db: PlannerDB) {
     removeBlocks(target: PlanTarget, ids: string[]) {
       return changeBlocks(target, (blocks) => blocks.filter((b) => !ids.includes(b.id)));
     },
-    clearTemplate: () => changeBlocks('template', () => []),
+    clearTemplate: (weekday: number) => changeBlocks({ weekday }, () => []),
 
     // ── 형광펜·빨간 펜 ──
     highlight: (date: DateKey, range: CellRange, categoryId: string) =>
@@ -255,6 +257,28 @@ export function createRepo(db: PlannerDB) {
             await db.table(t).clear();
             await db.table(t).bulkAdd(backup.tables[t]);
           }
+        }),
+      );
+    },
+
+    // ── 초기화 ──
+    /** 범위 안의 하루 페이지·총평·월간 목표를 모두 지운다. 다시 열면 새 날짜처럼 템플릿이 들어간다. */
+    reset({ from, to, mondays, month }: ResetScope): Promise<void> {
+      return enqueue(() =>
+        db.transaction('rw', [db.days, db.tasks, db.planBlocks, db.dayCells, db.strokes, db.weeks, db.monthlyGoals, db.settings], async () => {
+          for (const name of ['days', 'tasks', 'planBlocks', 'dayCells']) {
+            await db.table(name).where('date').between(from, to, true, true).delete();
+          }
+          for (const kind of ['day', 'ext']) {
+            await db.strokes.where('surface').between(`${kind}:${from}`, `${kind}:${to}`, true, true).delete();
+          }
+          await db.strokes.where('surface').anyOf(mondays.map((m) => `week:${m}`)).delete();
+          await db.weeks.bulkDelete(mondays);
+          if (month) await db.monthlyGoals.where('month').equals(month).delete();
+          const weekLocks = new Set(mondays.map((m) => `locks:week:${m}`));
+          await db.settings
+            .filter(({ key }) => weekLocks.has(key) || (key >= `locks:${from}` && key <= `locks:${to}`))
+            .delete();
         }),
       );
     },

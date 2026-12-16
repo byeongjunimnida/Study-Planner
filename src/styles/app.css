@@ -182,7 +182,6 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .timeline .line, .timeline .frame { stroke: var(--color-line); stroke-width: 1; fill: none; }
 .timeline .line-faint { stroke: var(--color-line-faint); stroke-width: 1; }
 .timeline .hour { fill: var(--color-text-muted); font-size: var(--paper-font-sm); text-anchor: middle; }
-.timeline .highlight { mix-blend-mode: multiply; }
 .timeline .bracket path { fill: none; stroke-width: 3.5; stroke-linecap: square; }
 .timeline .plan-fill { stroke: none; opacity: 0.18; }
 .timeline .preview { opacity: 0.75; pointer-events: none; }
@@ -242,8 +241,12 @@ button:focus-visible, .button:focus-visible, .field:focus-visible { outline: 2px
 .settings-list .grow { flex: 1; }
 .settings-list small { margin-left: 10px; color: var(--color-text-muted); }
 .template-sheet { gap: 10px; }
+.weekday-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.weekday-tabs button { justify-content: center; min-height: 60px; font-size: var(--paper-font-sm); }
+.weekday-tabs [aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); }
 .template-hint { color: var(--color-text-muted); font-size: var(--paper-font-xs); }
 
+.settings h2.group { margin: 26px 4px 10px; font-size: var(--ui-font); color: var(--color-text-muted); }
 .settings h1 small { color: var(--color-text-muted); font-weight: 400; }
 .settings-text { padding: 20px 22px; border-radius: var(--ui-radius); background: var(--color-paper); box-shadow: 0 2px 12px var(--color-shadow); line-height: 1.7; }
 .settings-text h2 { margin: 18px 0 4px; font-size: 16px; color: var(--color-band-text); }

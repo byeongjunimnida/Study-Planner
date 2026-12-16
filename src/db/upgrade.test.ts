@@ -32,7 +32,9 @@ it('첫 버전에서 쓴 기록이 그대로 옮겨진다', async () => {
   expect((await db.dayCells.get('2026-12-16'))?.cells).toEqual({ 60: { cat: 'study-major' }, 61: { red: 'game' } });
   expect(await db.tasks.get('t')).toEqual({ id: 't', date: '2026-12-16', order: 0, text: '독해', categoryId: 'study-english', status: 'done', carried: false });
   expect(await db.strokes.count()).toBe(1);
-  expect((await db.templateBlocks.toArray()).map((b) => [b.id, b.start, b.end])).toEqual([['b', 36, 42]]);
+  expect((await db.templateBlocks.toArray()).map((b) => [b.id, b.day, b.start, b.end])).toEqual(
+    [0, 1, 2, 3, 4, 5, 6].map((day) => [`b-${day}`, day, 36, 42]),
+  );
   // 쓴 적 있는 '전공'은 남고, 쓴 적 없는 '알고리즘'만 지워진다.
   expect((await db.categories.orderBy('order').toArray()).map((c) => c.name)).toEqual(['수면', '여가', '생활', '영어', '전공']);
   await db.delete();

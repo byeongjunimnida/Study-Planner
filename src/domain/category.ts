@@ -1,11 +1,11 @@
 import { CELL_MINUTES } from './cells';
 import { eraseCells } from './paint';
-import type { Category, DayCells, PlanBlock, Task, TemplateBlock } from './types';
+import type { Category, DayCells, PlanBlock, Task, WeekdayBlock } from './types';
 
 export interface CategoryData {
   categories: Category[];
   planBlocks: PlanBlock[];
-  templateBlocks: TemplateBlock[];
+  templateBlocks: WeekdayBlock[];
   dayCells: DayCells[];
   tasks: Task[];
 }

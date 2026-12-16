@@ -53,6 +53,10 @@ export function InkSurface({ surface, width, height, scale, children }: Props) {
     el.width = Math.round(width * ratio);
     el.height = Math.round(height * ratio);
     redraw.current = () => {
+      // 쓴 것이 없으면 종이만 한 투명 그림판을 화면에 겹치지 않는다.
+      const empty = !strokesRef.current.length && !drafts.current.length;
+      el.style.display = empty ? 'none' : '';
+      if (empty) return;
       const ctx = el.getContext('2d')!;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, el.width, el.height);

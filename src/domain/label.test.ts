@@ -16,18 +16,17 @@ describe('라벨 괄호 제거', () => {
 });
 
 describe('라벨 위치', () => {
-  it('09:40~10:30은 두 조각이고 긴 10시 쪽에 표시', () => {
-    const parts = splitIntoRows({ start: 58, end: 63 });
+  const atLeast = (cells: number) => (p: { start: number; end: number }) => p.end - p.start >= cells;
+  // 09:40~10:30
+  const parts = splitIntoRows({ start: 58, end: 63 });
+  it('시간 줄마다 나눈다', () => {
     expect(parts).toEqual([{ start: 58, end: 60 }, { start: 60, end: 63 }]);
-    expect(labelSegment(parts)).toEqual({ start: 60, end: 63 });
+    expect(splitIntoRows({ start: 58, end: 74 })).toHaveLength(4);
   });
-  it('길이가 같으면 앞 조각', () => {
-    expect(labelSegment(splitIntoRows({ start: 57, end: 63 }))).toEqual({ start: 57, end: 60 });
+  it('첫 줄에 들어가면 뒤가 더 길어도 첫 줄에 둔다', () => expect(labelSegment(parts, atLeast(2))).toEqual({ start: 58, end: 60 }));
+  it('첫 줄에 안 들어가면 들어가는 다음 줄로', () => expect(labelSegment(parts, atLeast(3))).toEqual({ start: 60, end: 63 }));
+  it('들어가는 줄이 없으면 숨긴다', () => {
+    expect(labelSegment(parts, atLeast(4))).toBeNull();
+    expect(labelSegment([], atLeast(1))).toBeNull();
   });
-  it('여러 줄에 걸친 블록', () => {
-    const parts = splitIntoRows({ start: 58, end: 74 });
-    expect(parts.length).toBe(4);
-    expect(labelSegment(parts)).toEqual({ start: 60, end: 66 });
-  });
-  it('조각이 없으면 null', () => expect(labelSegment([])).toBeNull());
 });

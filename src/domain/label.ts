@@ -24,11 +24,7 @@ export function splitIntoRows({ start, end }: CellRange): CellRange[] {
   return parts;
 }
 
-/** 라벨을 보여줄 조각: 가장 긴 쪽, 길이가 같으면 앞쪽 */
-export function labelSegment(parts: CellRange[]): CellRange | null {
-  let best: CellRange | null = null;
-  for (const p of parts) {
-    if (!best || p.end - p.start > best.end - best.start) best = p;
-  }
-  return best;
+/** 라벨을 보여줄 조각: 앞에서부터 라벨이 들어가는 첫 줄. 들어가는 줄이 없으면 null */
+export function labelSegment(parts: CellRange[], fits: (part: CellRange) => boolean): CellRange | null {
+  return parts.find(fits) ?? null;
 }

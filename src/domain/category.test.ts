@@ -14,7 +14,7 @@ const data = (): CategoryData => ({
     { ...block('p1', 'eng'), date: '2026-12-15', taskId: 't1' },
     { ...block('p2', 'algo'), date: '2026-12-16', taskId: null },
   ],
-  templateBlocks: [block('m1', 'eng'), block('m2', 'sleep')],
+  templateBlocks: [{ ...block('m1', 'eng'), day: 0 }, { ...block('m2', 'sleep'), day: 0 }],
   dayCells: [
     { date: '2026-12-15', cells: paintRed(paintHighlight({}, r(60, 66), 'eng'), r(66, 68), 'game') },
     { date: '2026-12-16', cells: paintHighlight(paintHighlight({}, r(60, 63), 'algo'), r(63, 66), 'eng') },

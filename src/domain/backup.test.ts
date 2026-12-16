@@ -9,6 +9,11 @@ describe('백업 파일 확인', () => {
     const t = { ...tables(), dayCells: [{ date: '2026-12-16', cells: { 60: { cat: 'a' } } }] };
     expect(parseBackup(file({ tables: t }), 3).tables.dayCells).toHaveLength(1);
   });
+  it('요일 구분이 없던 백업의 템플릿은 모든 요일에 들어간다', () => {
+    const t = { ...tables(), templateBlocks: [{ id: 'a', start: 36, end: 42, categoryId: 'sleep', label: '' }] };
+    expect(parseBackup(file({ tables: t }), 4).tables.templateBlocks).toHaveLength(7);
+    expect(() => parseBackup(file({ version: 4, tables: t }), 4)).toThrow('올바르지 않아');
+  });
   it('깨진 파일, 다른 파일, 더 새로운 버전', () => {
     expect(() => parseBackup('{', 3)).toThrow('읽을 수 없어요');
     expect(() => parseBackup('[]', 3)).toThrow('백업 파일이 아니에요');

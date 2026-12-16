@@ -10,6 +10,8 @@ import { roughBand } from './texture';
 const MARK_TOP = 23;
 const MARK_H = 41;
 const LABEL_INDENT = 9;
+const LABEL_MARGIN = 4;
+const LABEL_SIZES = [paperFont.label, paperFont.sm];
 
 interface Box { x: number; y: number; w: number; row: number; start: number }
 
@@ -34,7 +36,12 @@ const clip = (r: CellRange, limit: CellRange): CellRange => ({
   end: Math.min(r.end, limit.end),
 });
 
-
+/** 같은 자리·같은 색이면 다시 그리지 않는다. */
+function sameMark<P extends { range: CellRange }>(a: P, b: P): boolean {
+  return (Object.keys({ ...a, ...b }) as (keyof P)[]).every((k) =>
+    k === 'range' ? a.range.start === b.range.start && a.range.end === b.range.end : a[k] === b[k],
+  );
+}
 
 export const GridLines = memo(function GridLines({ layout }: { layout: GridLayout }) {
   const { columns, rowsPerColumn, top, cellW, rowH } = layout;
@@ -65,23 +72,25 @@ export const GridLines = memo(function GridLines({ layout }: { layout: GridLayou
 
 interface MarkProps { layout: GridLayout; range: CellRange; color: string }
 
-export function HighlightRun({ layout, range, color }: MarkProps) {
+export const HighlightRun = memo(function HighlightRun({ layout, range, color }: MarkProps) {
+  // 얼룩은 같은 색을 조금 진하게 해서 그린다.
+  const stain = { fill: `color-mix(in srgb, ${color} 82%, black)` };
   return (
     <g fill={color} className="highlight">
       {boxes(layout, range).map((b) => (
         <g key={b.start}>
           <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y, MARK_H, b.row, 1.3)} opacity={0.88} />
           {/* 잉크가 고르지 않게 묻은 얼룩 */}
-          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 5, 8, b.row + 100, 2.4)} opacity={0.22} />
-          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 27, 9, b.row + 200, 2.6)} opacity={0.3} />
+          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 5, 8, b.row + 100, 2.4)} style={stain} opacity={0.13} />
+          <path d={roughBand(b.x, b.x + b.w, MARK_TOP + b.y + 27, 9, b.row + 200, 2.6)} style={stain} opacity={0.18} />
         </g>
       ))}
     </g>
   );
-}
+}, sameMark);
 
 /** 칸을 가득 채우는 옅은 빗금. 아래의 형광펜과 글씨가 비쳐 보인다. */
-export function RedRun({ layout, range, focused }: Omit<MarkProps, 'color'> & { focused?: boolean }) {
+export const RedRun = memo(function RedRun({ layout, range, focused }: Omit<MarkProps, 'color'> & { focused?: boolean }) {
   const id = useId();
   return (
     <g className={`red-mark ${focused ? 'focused' : ''}`}>
@@ -97,7 +106,7 @@ export function RedRun({ layout, range, focused }: Omit<MarkProps, 'color'> & { 
       ))}
     </g>
   );
-}
+}, sameMark);
 
 interface BracketProps extends MarkProps {
   limit: CellRange;
@@ -107,7 +116,7 @@ interface BracketProps extends MarkProps {
 }
 
 /** 시작 칸 왼쪽 위 「 와 끝 칸 오른쪽 아래 」 만 그린다. */
-export function Bracket({ layout, range, color, limit, filled, handles }: BracketProps) {
+export const Bracket = memo(function Bracket({ layout, range, color, limit, filled, handles }: BracketProps) {
   const visible = clip(range, limit);
   if (visible.end <= visible.start) return null;
   const all = boxes(layout, visible);
@@ -130,7 +139,7 @@ export function Bracket({ layout, range, color, limit, filled, handles }: Bracke
       {handles && range.end <= limit.end && <rect className="handle" x={last.x + last.w - 4} y={last.y + layout.rowH / 2 - 12} width={8} height={24} rx={4} />}
     </g>
   );
-}
+}, sameMark);
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 function textWidth(text: string, size: number): number {
@@ -145,12 +154,15 @@ export function Labels({ layout, blocks, limit }: { layout: GridLayout; blocks: 
     () =>
       blocks.flatMap((b) => {
         const text = cleanLabel(b.label);
-        const segment = labelSegment(splitIntoRows(clip(b, limit)));
-        if (!text || !segment) return [];
+        if (!text) return [];
+        const sizeIn = (p: CellRange) =>
+          LABEL_SIZES.find((s) => textWidth(text, s) <= (p.end - p.start) * layout.cellW - LABEL_INDENT - LABEL_MARGIN);
+        const segment = labelSegment(splitIntoRows(clip(b, limit)), (p) => sizeIn(p) !== undefined);
+        if (!segment) return [];
         const box = boxes(layout, segment)[0];
         if (!box) return [];
-        const size = [paperFont.label, paperFont.sm].find((s) => textWidth(text, s) <= box.w - LABEL_INDENT * 2);
-        return size ? [{ id: b.id, text, size, x: box.x + LABEL_INDENT, y: box.y + 6 + size }] : [];
+        const size = sizeIn(segment)!;
+        return [{ id: b.id, text, size, x: box.x + LABEL_INDENT, y: box.y + 6 + size }];
       }),
     [layout, blocks, limit],
   );

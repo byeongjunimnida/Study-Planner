@@ -1,6 +1,8 @@
 import {
   useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent,
 } from 'react';
+import type { Change } from '../../db/changes';
+import { newId } from '../../db/id';
 import { repo, type PlanTarget } from '../../db/repo';
 import { DEFAULT_DISTRACTION } from '../../db/seed';
 import { db } from '../../db/schema';
@@ -20,14 +22,15 @@ import { Dialog } from '../common/Dialog';
 import { InkEraserContext } from '../paper/inkEraser';
 import { BlockPopover } from './BlockPopover';
 import { DistractionPopover } from './DistractionPopover';
+import { applyToBlocks, applyToCells, isSaved, type Pending, type PendingChange } from './pending';
 import { RedInfoPopover } from './RedInfoPopover';
 import { layoutSize } from './layouts';
 import { Bracket, GridLines, HighlightRun, Labels, RedRun } from './layers';
 
 const TAP_SLOP_PX = 7;
 const LONG_PRESS_MS = 500;
-/** 저장 결과가 돌아올 때까지 미리보기를 남겨 두는 최대 시간 */
-const SETTLE_MS = 400;
+/** 저장이 끝난 뒤에도 화면 데이터로 확인되지 않을 때 임시 표시를 남겨 두는 최대 시간 */
+const SETTLE_MS = 1000;
 /** 블록 가장자리를 잡을 수 있는 너비(종이 단위). 바로 옆에 새 블록을 그릴 수 있게 바깥쪽은 좁다. */
 const EDGE_INSIDE = 22;
 const EDGE_OUTSIDE = 8;
@@ -67,6 +70,9 @@ interface Gesture {
   resize: { block: TemplateBlock; edge: BlockEdge } | null;
 }
 
+const samePreview = (a: Preview | null, b: Preview | null) =>
+  a === b || (!!a && !!b && a.kind === b.kind && a.range.start === b.range.start && a.range.end === b.range.end);
+
 export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const tools = useTools();
@@ -76,12 +82,11 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const locks = useContext(LocksContext);
   const size = layoutSize(layout);
   const limit = useMemo(() => layoutRange(layout), [layout]);
-  const date = target === 'template' ? null : target.date;
+  const date = 'date' in target ? target.date : null;
 
   const gesture = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [erasing, setErasing] = useState<Erasing | null>(null);
-  const settling = useRef(0);
   const [openBlock, setOpenBlock] = useState<{ id: string; x: number; y: number } | null>(null);
   const [openRed, setOpenRed] = useState<{ cell: number; x: number; y: number } | null>(null);
   const [redChoice, setRedChoice] = useState<{ range: CellRange; x: number; y: number } | null>(null);
@@ -94,23 +99,29 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     return { x: ((clientX - r.left) / r.width) * size.width, y: ((clientY - r.top) / r.height) * size.height };
   }, [size.width, size.height]);
 
-  // ── 저장된 내용이 화면에 들어오면 미리보기를 치운다 ──
-  const stopSettling = () => {
-    clearTimeout(settling.current);
-    settling.current = 0;
-  };
-  const clearPreview = () => {
-    stopSettling();
-    setPreview(null);
-    setErasing(null);
-  };
+  // ── 저장하는 동안에도 그은 것은 계속 보인다 ──
+  const [pending, setPending] = useState<Pending[]>([]);
+  const nextKey = useRef(0);
+  const save = useCallback((change: PendingChange, saved: Promise<Change[]>) => {
+    const key = ++nextKey.current;
+    setPending((list) => [...list, { ...change, key }]);
+    const drop = () => setPending((list) => list.filter((p) => p.key !== key));
+    record(saved).then(() => {
+      setPending((list) => list.map((p) => (p.key === key ? { ...p, done: true } : p)));
+      window.setTimeout(drop, SETTLE_MS);
+    }, (error: unknown) => {
+      drop();
+      throw error;
+    });
+  }, []);
   useLayoutEffect(() => {
-    if (settling.current) clearPreview();
-  }, [cells, blocks]);
-  const settle = () => {
-    stopSettling();
-    settling.current = window.setTimeout(clearPreview, SETTLE_MS);
-  };
+    setPending((list) => {
+      const left = list.filter((p) => !(p.done && isSaved(p, cells, blocks)));
+      return left.length === list.length ? list : left;
+    });
+  }, [pending, cells, blocks]);
+  const currentCells = useMemo(() => applyToCells(cells, pending), [cells, pending]);
+  const currentBlocks = useMemo(() => applyToBlocks(blocks, pending), [blocks, pending]);
 
   const cancelGesture = useCallback(() => {
     if (gesture.current) clearTimeout(gesture.current.timer);
@@ -129,8 +140,11 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     return cellAt(pointToTime(layout, x, y));
   }, [toPaper, layout, size.width, size.height]);
   const placeTask = useCallback((task: Task, cell: number, categoryId: string) => {
-    if (date) void record(repo.addBlock({ date }, rangeForTask(cell), categoryId, task.text, task.id));
-  }, [date]);
+    if (!date) return;
+    const range = rangeForTask(cell);
+    const block = { id: newId(), ...range, categoryId, label: task.text };
+    save({ kind: 'block', block }, repo.addBlock({ date }, range, categoryId, task.text, task.id));
+  }, [date, save]);
   useEffect(() => {
     if (!droppable) return;
     return registerDropTarget(({ task, x, y }) => {
@@ -169,12 +183,12 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       const cell = cellAt(pointToTime(layout, x, y));
       const block = blockAt(blocks, cell);
       // 잠긴 종류는 없는 것처럼 지나치고 그 아래 것을 본다.
-      into.kind ??= cells[cell]?.red && !locks.red ? 'red'
-        : cells[cell]?.cat && !locks.highlight ? 'cat'
+      into.kind ??= currentCells[cell]?.red && !locks.red ? 'red'
+        : currentCells[cell]?.cat && !locks.highlight ? 'cat'
         : block && !locks.plan ? 'plan' : null;
       if (into.kind === 'plan' && block) into.blocks.add(block.id);
       else if ((into.kind === 'red' || into.kind === 'cat') && !into.cells.has(cell)) {
-        for (const c of chunkAt(cells, cell, into.kind)) into.cells.add(c);
+        for (const c of chunkAt(currentCells, cell, into.kind)) into.cells.add(c);
       }
     }
     setErasing({ kind: into.kind, cells: new Set(into.cells), blocks: new Set(into.blocks) });
@@ -182,15 +196,20 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
   const commitErase = (e: Erasing) => {
     const { kind } = e;
     if (kind === 'ink') inkEraser?.current?.commit();
-    else if (kind === 'plan') void record(repo.removeBlocks(target, [...e.blocks]));
-    else if (kind && date) void record(repo.erase(date, [...e.cells], kind));
-    settle();
+    else if (kind === 'plan') {
+      const ids = [...e.blocks];
+      save({ kind: 'eraseBlocks', ids }, repo.removeBlocks(target, ids));
+    } else if (kind && date) {
+      const targets = [...e.cells];
+      save({ kind: 'erase', layer: kind, cells: targets }, repo.erase(date, targets, kind));
+    }
+    setErasing(null);
   };
 
   // ── 빨간 펜 ──
   const commitRed = (range: CellRange, item: string) => {
-    if (date) void record(repo.markRed(date, range, item));
-    settle();
+    if (date) save({ kind: 'paint', layer: 'red', range, value: item }, repo.markRed(date, range, item));
+    setPreview(null);
   };
   // 항목을 고르지 않은 채 화면을 떠나도 기록은 남긴다.
   const pendingRed = useRef<(() => void) | null>(null);
@@ -199,7 +218,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
 
   // ── 계획 펜 ──
   const drawPlan = async (range: CellRange, categoryId: string) => {
-    const task = target !== 'template' && tools.taskId ? await db.tasks.get(tools.taskId) : undefined;
+    const task = date && tools.taskId ? await db.tasks.get(tools.taskId) : undefined;
     return repo.addBlock(target, range, categoryId, task?.text ?? '', task?.id ?? null);
   };
   /** 점이 블록 가장자리에 있으면 어느 블록의 어느 쪽인지 */
@@ -216,6 +235,10 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       if (e !== null && e >= -EDGE_INSIDE && e <= EDGE_OUTSIDE) return { block, edge: 'end' };
     }
     return null;
+  };
+
+  const highlight = (range: CellRange, categoryId: string) => {
+    if (date) save({ kind: 'paint', layer: 'cat', range, value: categoryId }, repo.highlight(date, range, categoryId));
   };
 
   const previewFor = (g: Gesture): Preview | null => {
@@ -245,7 +268,6 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     gesture.current = g;
 
     if (draws && tools.tool === 'eraser') {
-      stopSettling();
       g.erasing = { kind: null, cells: new Set(), blocks: new Set() };
       eraseAlong(g.erasing, e.clientX, e.clientY, e.clientX, e.clientY);
     }
@@ -255,7 +277,7 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
         g.timer = window.setTimeout(() => {
           gesture.current = null;
           navigator.vibrate?.(15);
-          void record(repo.highlight(date, { start: block.start, end: block.end }, block.categoryId));
+          highlight({ start: block.start, end: block.end }, block.categoryId);
         }, LONG_PRESS_MS);
       }
     }
@@ -274,8 +296,8 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
     else {
       const { x, y } = toPaper(e.clientX, e.clientY);
       g.last = pointToTime(layout, x, y, g.last);
-      stopSettling();
-      setPreview(previewFor(g));
+      const next = previewFor(g);
+      setPreview((now) => (samePreview(now, next) ? now : next));
     }
     g.clientX = e.clientX;
     g.clientY = e.clientY;
@@ -296,38 +318,52 @@ export function Timeline({ layout, target, blocks, cells, droppable }: Props) {
       else if (block) setOpenBlock({ id: block.id, x: e.clientX, y: e.clientY });
       return;
     }
-    const p = g.draws ? previewFor(g) : null;
-    if (!p) return;
-    setPreview(p);
-    if (p.kind === 'red') {
-      setRedChoice({ range: p.range, x: e.clientX, y: e.clientY });
-      return;
-    }
-    if (g.resize) void record(repo.resizeBlock(target, g.resize.block.id, g.resize.edge, Math.round(g.last.pos)));
-    else if (p.kind === 'plan') void record(drawPlan(p.range, equipped!.id));
-    else if (date) void record(repo.highlight(date, p.range, equipped!.id));
-    settle();
+    finish(g, e.clientX, e.clientY);
   };
 
-  const onPointerCancel = () => {
+  /** 그은 것을 저장한다. */
+  const finish = (g: Gesture, x: number, y: number) => {
+    const p = g.draws ? previewFor(g) : null;
+    if (p?.kind === 'red') {
+      setPreview(p);
+      setRedChoice({ range: p.range, x, y });
+      return;
+    }
+    setPreview(null);
+    if (!p) return;
+    if (g.resize) {
+      const { block, edge } = g.resize;
+      save(
+        { kind: 'block', block: { ...block, ...p.range, id: newId() }, replaces: block.id },
+        repo.resizeBlock(target, block.id, edge, Math.round(g.last.pos)),
+      );
+    } else if (p.kind === 'plan') {
+      const block = { id: newId(), ...p.range, categoryId: equipped!.id, label: '' };
+      save({ kind: 'block', block }, drawPlan(p.range, equipped!.id));
+    } else highlight(p.range, equipped!.id);
+  };
+
+  // 손바닥이나 시스템 동작으로 입력이 끊겨도 이미 그은 것은 버리지 않는다.
+  const onPointerCancel = (e: ReactPointerEvent<SVGSVGElement>) => {
     const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
     cancelGesture();
-    if (g?.erasing) commitErase(g.erasing);
-    else setPreview(null);
+    if (g.erasing) commitErase(g.erasing);
+    else if (g.moved) finish(g, g.clientX, g.clientY);
   };
 
   const kind = erasing?.kind;
   const shownCells = useMemo(
-    () => (erasing && (kind === 'red' || kind === 'cat') ? eraseCells(cells, erasing.cells, kind) : cells),
-    [cells, erasing, kind],
+    () => (erasing && (kind === 'red' || kind === 'cat') ? eraseCells(currentCells, erasing.cells, kind) : currentCells),
+    [currentCells, erasing, kind],
   );
   const highlights = useMemo(() => cellRuns(shownCells, limit, 'cat'), [shownCells, limit]);
   const reds = useMemo(() => cellRuns(shownCells, limit, 'red'), [shownCells, limit]);
   const shown = preview ?? dragPreview;
   const resizing = preview?.kind === 'plan' ? preview.blockId : undefined;
   const shownBlocks = useMemo(
-    () => blocks.filter((b) => b.id !== resizing && !(kind === 'plan' && erasing!.blocks.has(b.id))),
-    [blocks, erasing, kind, resizing],
+    () => currentBlocks.filter((b) => b.id !== resizing && !(kind === 'plan' && erasing!.blocks.has(b.id))),
+    [currentBlocks, erasing, kind, resizing],
   );
   const redRun = openRed && runAt(cells, openRed.cell, 'red');
   const redBlock = openRed && blockAt(blocks, openRed.cell);

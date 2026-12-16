@@ -1,7 +1,8 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type {
-  Category, Day, DayCells, Distraction, MonthlyGoal, PlanBlock, Quote, Setting, Stroke, Task, TemplateBlock, Week,
+  Category, Day, DayCells, Distraction, MonthlyGoal, PlanBlock, Quote, Setting, Stroke, Task, TemplateBlock, Week, WeekdayBlock,
 } from '../domain/types';
+import { spreadTemplate } from '../domain/template';
 import { seedQuotes } from './quotes';
 import { seedCategories, seedDistractions } from './seed';
 import { upgradeToV2 } from './upgrade';
@@ -14,7 +15,7 @@ export class PlannerDB extends Dexie {
   planBlocks!: EntityTable<PlanBlock, 'id'>;
   dayCells!: EntityTable<DayCells, 'date'>;
   strokes!: EntityTable<Stroke, 'id'>;
-  templateBlocks!: EntityTable<TemplateBlock, 'id'>;
+  templateBlocks!: EntityTable<WeekdayBlock, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
   weeks!: EntityTable<Week, 'monday'>;
   monthlyGoals!: EntityTable<MonthlyGoal, 'id'>;
@@ -37,6 +38,12 @@ export class PlannerDB extends Dexie {
     this.version(3)
       .stores({ weeks: 'monday', monthlyGoals: 'id, month', quotes: 'id, order' })
       .upgrade((tx) => tx.table('quotes').bulkAdd(seedQuotes()));
+    this.version(4).upgrade(async (tx) => {
+      const template = tx.table<TemplateBlock>('templateBlocks');
+      const spread = spreadTemplate(await template.toArray());
+      await template.clear();
+      await template.bulkAdd(spread);
+    });
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(seedCategories());
       tx.table('distractions').bulkAdd(seedDistractions());

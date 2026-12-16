@@ -1,3 +1,6 @@
+import { spreadTemplate } from './template';
+import type { TemplateBlock } from './types';
+
 /** 백업에 담는 표와 각 표의 키 */
 export const BACKUP_TABLES = {
   categories: 'id', distractions: 'id', days: 'date', tasks: 'id', planBlocks: 'id', dayCells: 'date', strokes: 'id',
@@ -23,7 +26,7 @@ const ROW_CHECK: Partial<Record<BackupTable, (r: Record<string, unknown>) => boo
   days: (r) => typeof r.review === 'string' && typeof r.goalText === 'string',
   tasks: (r) => typeof r.date === 'string' && typeof r.text === 'string',
   planBlocks: (r) => typeof r.date === 'string' && Number.isInteger(r.start) && Number.isInteger(r.end) && typeof r.label === 'string',
-  templateBlocks: (r) => Number.isInteger(r.start) && Number.isInteger(r.end) && typeof r.label === 'string',
+  templateBlocks: (r) => Number.isInteger(r.day) && Number.isInteger(r.start) && Number.isInteger(r.end) && typeof r.label === 'string',
   dayCells: (r) => isObject(r.cells) && Object.values(r.cells).every(isObject),
   strokes: (r) => typeof r.surface === 'string' && Array.isArray(r.points) && r.points.every((n) => typeof n === 'number'),
   monthlyGoals: (r) => typeof r.month === 'string' && typeof r.text === 'string',
@@ -45,6 +48,10 @@ export function parseBackup(text: string, currentVersion: number): Backup {
   }
   if (data.version > currentVersion) {
     throw new BackupError('더 새로운 버전에서 만든 백업이에요. 앱을 닫았다가 다시 열어 업데이트한 뒤 시도해 주세요.');
+  }
+  // 4부터 기본 템플릿이 요일별로 나뉘었다.
+  if (data.version < 4 && Array.isArray(data.tables.templateBlocks)) {
+    data.tables.templateBlocks = spreadTemplate(data.tables.templateBlocks as TemplateBlock[]);
   }
   for (const [name, key] of Object.entries(BACKUP_TABLES) as [BackupTable, string][]) {
     const rows = data.tables[name];

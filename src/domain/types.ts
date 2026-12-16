@@ -52,6 +52,12 @@ export interface TemplateBlock extends CellRange {
   label: string;
 }
 
+/** 요일별 기본 템플릿의 블록 */
+export interface WeekdayBlock extends TemplateBlock {
+  /** 월요일 0 ~ 일요일 6 */
+  day: number;
+}
+
 export interface PlanBlock extends TemplateBlock {
   date: DateKey;
   taskId: string | null;

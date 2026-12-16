@@ -1,11 +1,15 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { weekStart } from '../domain/date';
+import { resetScope } from '../domain/reset';
 import { revert } from './changes';
 import { parseBackup } from '../domain/backup';
 import { createRepo } from './repo';
 import { PlannerDB } from './schema';
 
 const D = '2026-12-16';
+/** D의 요일(수) 템플릿 */
+const WED = { weekday: 2 };
 let db: PlannerDB;
 let repo: ReturnType<typeof createRepo>;
 let n = 0;
@@ -26,22 +30,22 @@ describe('저장소', () => {
   });
 
   it('같은 날을 동시에 열어도 템플릿은 한 번만 적용된다', async () => {
-    await repo.addBlock('template', { start: 0, end: 36 }, 'sleep');
+    await repo.addBlock(WED, { start: 0, end: 36 }, 'sleep');
     await Promise.all([repo.ensureDay(D), repo.ensureDay(D)]);
     await repo.ensureDay(D);
     expect(await blocks()).toEqual([[0, 36, 'sleep']]);
   });
 
   it('템플릿을 나중에 고쳐도 이미 만든 날은 그대로, 지운 블록도 되살아나지 않는다', async () => {
-    await repo.addBlock('template', { start: 0, end: 36 }, 'sleep');
+    await repo.addBlock(WED, { start: 0, end: 36 }, 'sleep');
     await repo.ensureDay(D);
-    await repo.addBlock('template', { start: 42, end: 45 }, 'misc');
+    await repo.addBlock(WED, { start: 42, end: 45 }, 'misc');
     const [b] = await db.planBlocks.toArray();
     await repo.removeBlocks({ date: D }, [b!.id]);
     await repo.ensureDay(D);
     expect(await blocks()).toEqual([]);
-    await repo.ensureDay('2026-12-17');
-    expect(await blocks('2026-12-17')).toEqual([[0, 36, 'sleep'], [42, 45, 'misc']]);
+    await repo.ensureDay('2026-12-23');
+    expect(await blocks('2026-12-23')).toEqual([[0, 36, 'sleep'], [42, 45, 'misc']]);
   });
 
   it('연달아 칠해도 빠지는 칸이 없다', async () => {
@@ -103,7 +107,7 @@ describe('저장소', () => {
 
   it('카테고리 삭제가 모든 표에 반영되고 다시 열어도 유지된다', async () => {
     const id = 'study-english';
-    await repo.addBlock('template', { start: 60, end: 66 }, id);
+    await repo.addBlock(WED, { start: 60, end: 66 }, id);
     await repo.ensureDay(D);
     await repo.highlight(D, { start: 60, end: 66 }, id);
     await repo.markRed(D, { start: 70, end: 71 }, 'game');
@@ -185,5 +189,50 @@ describe('2단계 저장', () => {
     await expect(repo.importBackup(backup)).rejects.toThrow();
     expect(await db.days.count()).toBe(1);
     expect(await db.quotes.count()).toBe(365);
+  });
+});
+
+describe('요일별 템플릿과 초기화', () => {
+  const r = { start: 60, end: 66 };
+  const counts = async () => [
+    await db.days.count(), await db.dayCells.count(), await db.tasks.count(), await db.strokes.count(),
+    await db.weeks.count(), await db.monthlyGoals.count(),
+  ];
+  it('요일마다 따로 그리고 따로 지운다', async () => {
+    await repo.addBlock(WED, r, 'misc');
+    await repo.addBlock({ weekday: 3 }, r, 'sleep');
+    await repo.clearTemplate(2);
+    await repo.ensureDay(D);
+    await repo.ensureDay('2026-12-17');
+    expect([await blocks(D), await blocks('2026-12-17')]).toEqual([[], [[60, 66, 'sleep']]]);
+  });
+
+  it('이번 주만, 이번 달만 지우고 다시 열면 템플릿이 들어간다', async () => {
+    const stroke = { width: 'thin' as const, color: '#000', points: [1, 1, 1] };
+    for (const d of ['2026-11-30', '2026-12-13', D]) {
+      await repo.ensureDay(d);
+      await repo.highlight(d, r, 'study-english');
+      await repo.addTask(d, { text: '독해', categoryId: null });
+      await repo.addStroke({ ...stroke, surface: `day:${d}` });
+      await repo.setSetting(`locks:${d}`, { plan: true });
+      await repo.ensureWeek(weekStart(d));
+      await repo.addStroke({ ...stroke, surface: `week:${weekStart(d)}` });
+    }
+    await repo.saveGoal('2026-12', 'g', '목표');
+    await repo.setSetting('lastCategory', 'x');
+    await repo.addBlock(WED, r, 'misc');
+    expect(await counts()).toEqual([3, 3, 3, 6, 3, 1]);
+
+    await repo.reset(resetScope('week', D));
+    expect(await counts()).toEqual([2, 2, 2, 4, 2, 1]);
+    expect((await db.settings.toArray()).map((s) => s.key).sort()).toEqual(['lastCategory', 'locks:2026-11-30', 'locks:2026-12-13']);
+    await repo.ensureDay(D);
+    expect(await blocks(D)).toEqual([[60, 66, 'misc']]);
+
+    // 11월 30일은 다른 달이라 그날의 기록도, 걸친 주의 총평도 남는다.
+    await repo.reset(resetScope('month', D));
+    expect(await counts()).toEqual([1, 1, 1, 2, 1, 0]);
+    expect(await db.days.get('2026-11-30')).toBeDefined();
+    expect(await db.templateBlocks.count()).toBe(1);
   });
 });

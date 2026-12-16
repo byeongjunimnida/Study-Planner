@@ -26,7 +26,9 @@ export const useTasks = (date: DateKey) =>
   useLiveQuery(() => db.tasks.where('date').equals(date).sortBy('order'), [date]) ?? NO_TASKS;
 export const usePlanBlocks = (date: DateKey) =>
   useLiveQuery(() => db.planBlocks.where('date').equals(date).sortBy('start'), [date]) ?? NO_BLOCKS;
-export const useTemplateBlocks = () => useLiveQuery(() => db.templateBlocks.toArray()) ?? NO_TEMPLATE;
+/** 요일(월 0 ~ 일 6)의 기본 템플릿 */
+export const useTemplateBlocks = (day: number): TemplateBlock[] =>
+  useLiveQuery(() => db.templateBlocks.filter((b) => b.day === day).sortBy('start'), [day]) ?? NO_TEMPLATE;
 export const useCells = (date: DateKey) => useLiveQuery(() => db.dayCells.get(date), [date])?.cells ?? NO_CELLS;
 export const useStrokes = (surface: string) =>
   useLiveQuery(() => db.strokes.where('surface').equals(surface).sortBy('createdAt'), [surface]) ?? NO_STROKES;

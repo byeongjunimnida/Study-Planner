@@ -30,10 +30,12 @@ export function addDays(key: DateKey, days: number): DateKey {
   return format(d);
 }
 
+/** 월요일 0 ~ 일요일 6 */
+export const weekdayIndex = (key: DateKey): number => (parse(key).getUTCDay() + 6) % 7;
+
 /** 그 날짜가 속한 주의 월요일 */
 export function weekStart(key: DateKey): DateKey {
-  const day = parse(key).getUTCDay();
-  return addDays(key, -((day + 6) % 7));
+  return addDays(key, -weekdayIndex(key));
 }
 
 export function weekdayLabel(key: DateKey): string {
