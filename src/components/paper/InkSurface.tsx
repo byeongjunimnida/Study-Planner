@@ -1,0 +1,205 @@
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { repo } from '../../db/repo';
+import { strokeHit } from '../../domain/ink';
+import type { PenWidth, Stroke } from '../../domain/types';
+import { useStrokes } from '../../state/data';
+import { record } from '../../state/history';
+import { getTools, isInkTool, useTools } from '../../state/tools';
+import { color, penWidth } from '../../styles/tokens';
+
+const ERASER_RADIUS = 12;
+/** 저장 결과가 화면 데이터로 돌아올 때까지 임시 그림을 남겨 두는 시간 */
+const SETTLE_MS = 150;
+
+interface Draft {
+  points: number[];
+  width: PenWidth;
+  color: string;
+}
+
+interface Props {
+  surface: string;
+  width: number;
+  height: number;
+  scale: number;
+  children: ReactNode;
+}
+
+/**
+ * 일반 펜 레이어. 일반 펜(또는 일반 펜 지우개)일 때 S펜 입력을 안쪽 요소보다 먼저 가로챈다.
+ * 손가락 입력은 그대로 안쪽으로 보낸다.
+ */
+export function InkSurface({ surface, width, height, scale, children }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const strokes = useStrokes(surface);
+  const inkMode = isInkTool(useTools());
+
+  const strokesRef = useRef<Stroke[]>(strokes);
+  const drafts = useRef<Draft[]>([]);
+  const hidden = useRef(new Set<string>());
+  const redraw = useRef(() => {});
+
+  useLayoutEffect(() => {
+    const el = canvas.current!;
+    const ratio = scale * (window.devicePixelRatio || 1);
+    el.width = Math.round(width * ratio);
+    el.height = Math.round(height * ratio);
+    redraw.current = () => {
+      const ctx = el.getContext('2d')!;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, el.width, el.height);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      for (const s of strokesRef.current) if (!hidden.current.has(s.id)) drawStroke(ctx, s);
+      for (const d of drafts.current) drawStroke(ctx, d);
+    };
+    redraw.current();
+  }, [width, height, scale]);
+
+  useLayoutEffect(() => {
+    strokesRef.current = strokes;
+    redraw.current();
+  }, [strokes]);
+
+  useEffect(() => {
+    const el = root.current!;
+    let active: { id: number; draft: Draft | null; erased: Set<string>; x: number; y: number } | null = null;
+    let penTouch = false;
+
+    const takes = (e: PointerEvent) => e.pointerType !== 'touch' && isInkTool(getTools());
+    const toPaper = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      return { x: ((e.clientX - r.left) / r.width) * width, y: ((e.clientY - r.top) / r.height) * height };
+    };
+    const swallow = (e: Event) => {
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+    };
+    const round = (n: number, d: number) => Math.round(n * d) / d;
+
+    const extend = (e: PointerEvent) => {
+      if (!active) return;
+      const { x, y } = toPaper(e);
+      if (active.draft) {
+        active.draft.points.push(round(x, 10), round(y, 10), round(e.pressure || 0.5, 100));
+      } else {
+        const steps = Math.max(1, Math.ceil(Math.hypot(x - active.x, y - active.y) / ERASER_RADIUS));
+        for (let i = 1; i <= steps; i++) {
+          const px = active.x + ((x - active.x) * i) / steps;
+          const py = active.y + ((y - active.y) * i) / steps;
+          for (const s of strokesRef.current) {
+            if (!hidden.current.has(s.id) && strokeHit(s.points, px, py, ERASER_RADIUS)) {
+              hidden.current.add(s.id);
+              active.erased.add(s.id);
+            }
+          }
+        }
+      }
+      active.x = x;
+      active.y = y;
+    };
+
+    const down = (e: PointerEvent) => {
+      penTouch = false;
+      if (!takes(e)) return;
+      swallow(e);
+      penTouch = true;
+      if (active || e.button !== 0) return;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      el.setPointerCapture(e.pointerId);
+      const tools = getTools();
+      const draft = tools.tool === 'pen' ? { points: [], width: tools.width, color: color.ink } : null;
+      if (draft) drafts.current.push(draft);
+      active = { id: e.pointerId, draft, erased: new Set(), ...toPaper(e) };
+      extend(e);
+      redraw.current();
+    };
+    const move = (e: PointerEvent) => {
+      if (active?.id !== e.pointerId) return;
+      swallow(e);
+      const events = e.getCoalescedEvents?.() ?? [];
+      for (const c of events.length ? events : [e]) extend(c);
+      redraw.current();
+    };
+    const up = (e: PointerEvent) => {
+      if (active?.id !== e.pointerId) return;
+      swallow(e);
+      const { draft, erased } = active;
+      active = null;
+      const settle = (done: () => void) =>
+        setTimeout(() => {
+          done();
+          redraw.current();
+        }, SETTLE_MS);
+      if (draft) {
+        void record(repo.addStroke({ surface, ...draft })).finally(() =>
+          settle(() => { drafts.current = drafts.current.filter((d) => d !== draft); }),
+        );
+      } else if (erased.size) {
+        void record(repo.removeStrokes([...erased])).finally(() =>
+          settle(() => { for (const id of erased) hidden.current.delete(id); }),
+        );
+      }
+    };
+    // 펜이 만든 터치·마우스·클릭 이벤트가 입력칸이나 할 일에 닿지 않게 한다.
+    const touch = (e: TouchEvent) => { if (penTouch) swallow(e); };
+    const mouse = (e: MouseEvent) => { if (penTouch) swallow(e); };
+    const click = (e: MouseEvent) => { if ((e as PointerEvent).pointerType !== 'touch' && isInkTool(getTools())) swallow(e); };
+
+    const opts = { capture: true, passive: false } as const;
+    el.addEventListener('pointerdown', down, opts);
+    el.addEventListener('pointermove', move, opts);
+    el.addEventListener('pointerup', up, opts);
+    el.addEventListener('pointercancel', up, opts);
+    el.addEventListener('touchstart', touch, opts);
+    el.addEventListener('mousedown', mouse, opts);
+    el.addEventListener('click', click, opts);
+    return () => {
+      el.removeEventListener('pointerdown', down, opts);
+      el.removeEventListener('pointermove', move, opts);
+      el.removeEventListener('pointerup', up, opts);
+      el.removeEventListener('pointercancel', up, opts);
+      el.removeEventListener('touchstart', touch, opts);
+      el.removeEventListener('mousedown', mouse, opts);
+      el.removeEventListener('click', click, opts);
+    };
+  }, [surface, width, height]);
+
+  return (
+    <div ref={root} className={`ink-surface ${inkMode ? 'ink-mode' : ''}`} style={{ width, height }}>
+      {children}
+      <canvas ref={canvas} className="ink-canvas" style={{ width, height }} />
+    </div>
+  );
+}
+
+/** 필압에 따라 굵기가 조금씩 달라지는 획 */
+function drawStroke(ctx: CanvasRenderingContext2D, { points: p, width, color: c }: Draft) {
+  const base = penWidth[width];
+  const w = (pressure: number) => base * (0.5 + pressure);
+  ctx.strokeStyle = c;
+  ctx.fillStyle = c;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const n = p.length / 3;
+  if (n === 1) {
+    ctx.beginPath();
+    ctx.arc(p[0]!, p[1]!, w(p[2]!) / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  let px = p[0]!, py = p[1]!;
+  for (let i = 1; i < n; i++) {
+    const x = p[i * 3]!, y = p[i * 3 + 1]!;
+    const last = i === n - 1;
+    const mx = last ? x : (x + p[i * 3 + 3]!) / 2;
+    const my = last ? y : (y + p[i * 3 + 4]!) / 2;
+    ctx.lineWidth = w(p[i * 3 + 2]!);
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.quadraticCurveTo(x, y, mx, my);
+    ctx.stroke();
+    px = mx;
+    py = my;
+  }
+}
